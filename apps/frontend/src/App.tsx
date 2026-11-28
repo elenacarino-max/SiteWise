@@ -93,6 +93,7 @@ function App() {
   const [seccion, setSeccion] = useState('Explorar')
   const [busqueda, setBusqueda] = useState('')
   const [preguntaAsistente, setPreguntaAsistente] = useState('')
+  const campoPreguntaAsistente = useRef<HTMLTextAreaElement>(null)
   const [municipio, setMunicipio] = useState<Municipio | null>(null)
   const [comparados, setComparados] = useState<Municipio[]>([])
   const [aviso, setAviso] = useState('')
@@ -393,17 +394,30 @@ function App() {
                   <span className="flecha-desplegable"><Icono nombre="desplegar" /></span>
                 </summary>
                 <div className="campo-asistente">
+                  <p>{municipio ? `Municipio seleccionado: ${municipio.nombre}` : 'Sin municipio seleccionado'}</p>
                   <label htmlFor="pregunta-asistente">Tu pregunta</label>
                   <textarea id="pregunta-asistente" name="pregunta" rows={3}
+                    ref={campoPreguntaAsistente}
                     value={preguntaAsistente} onChange={(evento) => setPreguntaAsistente(evento.target.value)}
                     aria-describedby="estado-envio-asistente" />
-                  <p id="estado-envio-asistente">El envío estará disponible cuando se conecte el asistente.</p>
+                  <p id="estado-envio-asistente">Puedes preparar tu pregunta. El envío aún no está disponible.</p>
                   <button type="button" disabled>Enviar</button>
                 </div>
                 <ul className="preguntas-asistente" role="list" aria-label="Preguntas de ejemplo">
-                  <li>¿Qué suelo industrial hay en este municipio?</li>
-                  <li>¿Cómo está conectado para el transporte de mercancías?</li>
-                  <li>¿Qué riesgos debería revisar antes de instalarme?</li>
+                  {[
+                    municipio ? `¿Qué suelo industrial hay en ${municipio.nombre}?` : '¿Cómo puedo consultar el suelo industrial de un municipio?',
+                    municipio ? `¿Cómo está conectado ${municipio.nombre} para el transporte de mercancías?` : '¿Qué datos puedo consultar sobre el transporte de mercancías?',
+                    '¿Qué riesgos debería revisar antes de instalarme?',
+                  ].map((pregunta) => (
+                    <li key={pregunta}>
+                      <button type="button" onClick={() => {
+                        setPreguntaAsistente(pregunta)
+                        campoPreguntaAsistente.current?.focus()
+                      }}>
+                        {pregunta}
+                      </button>
+                    </li>
+                  ))}
                 </ul>
               </details>
             </div>
@@ -445,6 +459,13 @@ function App() {
                     : errorIndicadores
                       ? <p role="alert">No se pudieron cargar los indicadores municipales.</p>
                       : <p role="status">Cargando la copia local de los indicadores…</p>
+                )}
+                {fichaApi.datos && (
+                  <section className="panel-actividad" aria-labelledby="titulo-perfil-territorial">
+                    <h3 id="titulo-perfil-territorial">Perfil territorial</h3>
+                    <p><strong>{fichaApi.datos.perfil?.nombre ?? 'Sin perfil disponible'}</strong></p>
+                    {fichaApi.datos.perfil?.descripcion && <p className="nota-actividad">{fichaApi.datos.perfil.descripcion}</p>}
+                  </section>
                 )}
                 {datosFicha && (
                   <dl className="cifras-municipio">
@@ -598,6 +619,20 @@ function App() {
                       ))}
                     </tr>
                   </thead>
+                  <tbody>
+                    <tr>
+                      <th scope="row">Perfil territorial</th>
+                      {comparados.map((item, indice) => {
+                        const ficha = fichasComparadas[indice]
+                        return (
+                          <td key={item.cod_ine}>
+                            {ficha.estado === 'cargando' ? 'Cargando…' :
+                              ficha.datos?.perfil?.nombre ?? 'Sin perfil disponible'}
+                          </td>
+                        )
+                      })}
+                    </tr>
+                  </tbody>
                   {gruposIndicadores.map((grupo) => (
                     <tbody key={grupo.nombre}>
                       <tr className="grupo-comparacion"><th scope="rowgroup" colSpan={comparados.length + 1}>{grupo.nombre}</th></tr>

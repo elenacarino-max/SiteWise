@@ -588,12 +588,16 @@ details[open] > .titulo-desplegable .flecha-desplegable {
   justify-self: end;
 }
 
-.preguntas-asistente li {
+.preguntas-asistente button {
+  inline-size: 100%;
   border: 1px solid var(--border);
   border-radius: 8px;
   color: var(--text-secondary);
-  padding: 4px 8px;
+  background: var(--surface-raised);
+  padding: 8px;
   font-size: 0.875rem;
+  text-align: start;
+  cursor: pointer;
 }
 
 @media (max-width: 850px) {
