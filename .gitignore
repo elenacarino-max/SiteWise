@@ -52,7 +52,3 @@ logs/
 
 # Metadatos de zona al copiar desde Windows a WSL
 *:Zone.Identifier
-
-# Evidencia de las excepciones de logística (la genera el notebook 02).
-# Pendiente de que Elena decida si se publica; para subirlo: git add -f docs/data/sitewise_v02/excepciones_logistica.csv
-/docs/data/sitewise_v02/excepciones_logistica.csv
