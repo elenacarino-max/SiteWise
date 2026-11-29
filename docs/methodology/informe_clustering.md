@@ -149,4 +149,4 @@ Para regenerar, ejecutar los notebooks 04 a 08 y 10 **en orden** (Restart & Run 
 PYTHONPATH=src python -m pytest tests/ml -q
 ```
 
-Si cambian los datos o las variables, hay que revisar nombres y descripciones, porque las cifras de la descripción son medianas actuales. `src/sitewise/ml/pipeline.py` es del modelo v01 y no se usa en v02.
+Si cambian los datos o las variables, hay que revisar nombres y descripciones, porque las cifras de la descripción son medianas actuales.

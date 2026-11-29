@@ -103,4 +103,3 @@ Cada notebook de la serie 04–10 comprueba al empezar que el anterior se ha eje
 - `src/sitewise/ml/indices.py` (índices y estimación con vecinos), `src/sitewise/ml/experimentos.py` (métricas de K-Means), `src/sitewise/ml/perfiles.py` (nombres y tabla), `src/sitewise/ml/cercanos.py` (municipios cercanos)
 - `notebooks/04_decision_variables_perfil.ipynb`, `05_clustering_kmeans.ipynb`, `06_mlflow_experimentos.ipynb`, `07_perfiles_municipios.ipynb`, `08_estimaciones_vecinos_app.ipynb`, `10_municipios_cercanos.ipynb`
 - `docs/methodology/seleccion_variables_ml.md` (criterios de selección de variables)
-- `src/sitewise/ml/pipeline.py` es el pipeline de v01 (PCA); ya no lo usa ningún notebook
