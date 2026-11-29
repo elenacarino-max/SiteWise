@@ -93,6 +93,10 @@ y se leen del CSV de Helen si no hay base. Los "similares" son los del mismo per
 en línea recta. La ficha del modelo (`docs/methodology/model_card_clustering.md`) recuerda sus límites
 (los grupos se solapan). Hay municipios sin perfil (en la v02, 157 sin dato de terminal ferroviaria).
 
+Aparte, `GET /municipios/{cod_ine}/cercanos` sirve los 5 municipios geográficamente más próximos
+(`municipios_cercanos_vNN.csv`). No usa el perfil: es solo geografía, para riesgos de agua y naturales.
+La distancia viene siempre en la respuesta porque algunos vecinos están lejos (5 casos de más de 100 km).
+
 ## Qué comprueba Gema antes de la demo
 
 - [ ] La nota nunca se enseña sin `estado` ni `confianza`.

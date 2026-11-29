@@ -42,6 +42,7 @@ el agente).
 | Buscar candidatos para una actividad | `GET /actividades/{actividad}/ranking` |
 | Todos los municipios con sus notas (mapa) | `GET /actividades/{actividad}/mapa` |
 | Saber a qué perfil pertenece un municipio | `perfil` dentro de `/ficha` y de `/evaluacion` |
+| Municipios geográficamente próximos (para riesgos hídricos o naturales) | `GET /municipios/{cod_ine}/cercanos` |
 | Municipios con un perfil parecido ("se parece a...") | `GET /municipios/{cod_ine}/similares` |
 | Qué perfiles existen y cómo son | `GET /perfiles` |
 
@@ -85,6 +86,15 @@ para una actividad. El agente nunca lo mezcla con riesgo o atractivo.
   (les falta el dato de terminal ferroviaria) y su `perfil` es `null`.
 - Limitación (la dice Helen en su ficha del modelo): los perfiles se solapan; un municipio en la frontera
   entre dos podría estar en cualquiera. El grupo 0 es muy amplio (de pueblos grandes a grandes ciudades).
+
+### `GET /municipios/{cod_ine}/cercanos`
+
+Los **5 municipios geográficamente más próximos** (distancia en línea recta entre centroides), de Helen
+(`municipios_cercanos_v01.csv`). Cada uno trae sus datos de municipio, `posicion` (1 = el más cerca) y
+`distancia_km`. No mira el perfil ni la nota: sirve para razonar sobre riesgos que dependen del entorno
+(agua, riesgos naturales). Ojo: unos pocos vecinos están lejos (hay 85 casos de más de 25 km y 5 de más de
+100 km), así que el agente debe leer `distancia_km` antes de decir "cerca". Si no hay datos de cercanos
+devuelve 404 `cercanos_no_disponibles`; no se inventan vecinos.
 
 ### `GET /actividades`
 Actividades con reglas y su `estado_reglas`: `aprobadas` solo si **todas** las reglas están firmadas; si
@@ -253,6 +263,7 @@ comparar en código); el `mensaje` es para personas:
 | HTTP | `error` | Cuándo | Qué hace el agente |
 | --- | --- | --- | --- |
 | 404 | `municipio_no_encontrado` | El código INE no existe | Pide aclarar el municipio o lo busca con `/municipios?q=` |
+| 404 | `cercanos_no_disponibles` | Piden `/cercanos` y no hay datos de cercanos cargados o el municipio no aparece | Dice que ese dato no está disponible |
 | 404 | `perfil_no_disponible` | Piden `/similares` y no hay perfiles cargados o el municipio no tiene | Dice que ese dato no está disponible; no inventa parecidos |
 | 404 | `actividad_no_encontrada` | No hay reglas para esa actividad | Consulta `/actividades` y ofrece las disponibles |
 | 400 | `comparacion_invalida` | Menos de 2 o más de 3 municipios, códigos mal formados o repetidos | Corrige la petición |

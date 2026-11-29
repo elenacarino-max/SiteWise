@@ -110,6 +110,17 @@ class MunicipioSimilar(Municipio):
     distancia_km: float | None = None  # en línea recta desde el municipio consultado
 
 
+class MunicipioCercano(Municipio):
+    posicion: int  # 1 = el más próximo
+    distancia_km: float | None = None  # en línea recta desde el municipio consultado
+
+
+class RespuestaCercanos(BaseModel):
+    municipio: Municipio
+    cercanos: list[MunicipioCercano]
+    criterio: str = "Los municipios geográficamente más próximos (distancia en línea recta), sin mirar el perfil."
+
+
 class RespuestaSimilares(BaseModel):
     municipio: Municipio
     perfil: PerfilMunicipio

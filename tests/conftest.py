@@ -90,10 +90,20 @@ PERFILES_DEFINICION = (
 )
 
 
+# Cercanos INVENTADOS (mismo formato que municipios_cercanos_v01.csv de Helen): vecinos de 28001 y 41001.
+MUNICIPIOS_CERCANOS = (
+    "cod_ine,cod_ine_cercano,posicion,distancia_km\n"
+    "28001,41001,1,12.5\n"
+    "28001,01001,2,300.25\n"
+    "41001,28001,1,12.5\n"
+)
+
+
 @pytest.fixture
 def directorio_perfiles(tmp_path_factory):
     """Carpeta temporal con los dos CSV de perfiles inventados (como data/reference)."""
     carpeta = tmp_path_factory.mktemp("reference")
     (carpeta / "perfiles_municipios_v01.csv").write_text(PERFILES_MUNICIPIOS, encoding="utf-8")
     (carpeta / "perfiles_definicion_v01.csv").write_text(PERFILES_DEFINICION, encoding="utf-8")
+    (carpeta / "municipios_cercanos_v01.csv").write_text(MUNICIPIOS_CERCANOS, encoding="utf-8")
     return carpeta
