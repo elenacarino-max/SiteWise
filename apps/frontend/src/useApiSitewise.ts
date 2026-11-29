@@ -5,6 +5,7 @@ export type ActividadesApi = { actividades: Actividad[]; aviso: string }
 
 export type FichaMunicipalApi = {
   municipio: { cod_ine: string }
+  perfil?: { nombre: string; descripcion: string | null } | null
   indicadores: {
     id_indicador: string
     nombre: string | null
