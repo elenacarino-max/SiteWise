@@ -405,10 +405,16 @@ function App() {
                 </div>
                 <ul className="preguntas-asistente" role="list" aria-label="Preguntas de ejemplo">
                   {[
-                    municipio ? `¿Qué suelo industrial hay en ${municipio.nombre}?` : '¿Cómo puedo consultar el suelo industrial de un municipio?',
-                    municipio ? `¿Cómo está conectado ${municipio.nombre} para el transporte de mercancías?` : '¿Qué datos puedo consultar sobre el transporte de mercancías?',
-                    '¿Qué riesgos debería revisar antes de instalarme?',
-                  ].map((pregunta) => (
+                    municipio
+                      ? `Si mi empresa necesita bastante agua, ¿qué tendría que comprobar antes de instalarme en ${municipio.nombre}?`
+                      : '¿Qué significa que un municipio no tenga suelo industrial en el catálogo?',
+                    comparados.length >= 2
+                      ? 'Entre los municipios que he añadido a Comparar, ¿qué diferencias deberían pesar más para mi actividad?'
+                      : !municipio && '¿Cómo puedo comparar dos municipios para mi actividad?',
+                    municipio
+                      ? `¿Qué municipios tienen un perfil territorial parecido al de ${municipio.nombre}?`
+                      : '¿Qué me dice el perfil territorial de un municipio?',
+                  ].filter((pregunta) => pregunta !== false).map((pregunta) => (
                     <li key={pregunta}>
                       <button type="button" onClick={() => {
                         setPreguntaAsistente(pregunta)
