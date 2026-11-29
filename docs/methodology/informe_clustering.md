@@ -7,7 +7,7 @@ Este informe cuenta **cómo se llegó** a los 4 perfiles de municipios actuales 
 ## 1. Resumen
 
 - Se agrupan los municipios de España en **4 perfiles** con K-Means (K=4), usando **tres índices de 0 a 100**: logística, hídrica y conectividad. Sin PCA ni escalado, porque los tres ya están en la misma escala.
-- Tienen perfil **7.975 de 8.132 municipios (98,1 %)**. Los 157 restantes no tienen distancia a terminal de mercancías y no se imputan.
+- Tienen perfil **7.975 de 8.132 municipios (98,1 %)**. Los 157 restantes no tienen distancia a terminal de transporte de mercancías y no se imputan.
 - **K=4 se eligió por interpretación, no por una métrica.** El silhouette es más alto con K=2 (0,307) y baja hasta 0,253 con K=8 (0,290 con K=4). K=3 también sería defendible.
 - Los grupos son **estables**: con distintas semillas el resultado es casi igual (ARI mínimo 0,995 con K=4).
 - **Un perfil no es un riesgo.** Describe el territorio; no dice si es bueno o malo para una actividad. El riesgo se calcula aparte.
@@ -44,7 +44,7 @@ Cada componente se convierte en percentil (rango medio) sobre los municipios con
 
 | Hueco | Municipios | Tratamiento |
 |---|---|---|
-| Distancia a terminal de mercancías | 157 | No se imputa: sin perfil (`sin_dato_logistica(terminal)`) |
+| Distancia a terminal de transporte de mercancías | 157 | No se imputa: sin perfil (`sin_dato_logistica(terminal)`) |
 | Agua subterránea sin masa catalogada | 722 | Media de los 5 municipios cercanos con dato; se marca |
 | Estrés hídrico | 24 | Igual |
 
@@ -104,7 +104,7 @@ Para cada municipio, los 5 más **cercanos en el mapa**, en `data/reference/muni
 
 1. **Es un continuo, no cuatro bloques separados.** Un municipio cerca de la frontera entre dos perfiles podría estar en cualquiera.
 2. **K=4 se decide por interpretación**; K=3 sería igualmente defendible.
-3. **157 municipios sin perfil:** Baleares, Canarias, Ceuta y Melilla, sin distancia a terminal de mercancías por tierra. Hacinas, Monasterio de la Sierra, Llívia y A Illa de Arousa tenían el dato vacío por cómo se calculaba y se corrigió el 27 de noviembre de 2026 (PR #61, notebook 02): ahora tienen perfil.
+3. **157 municipios sin perfil:** Baleares, Canarias, Ceuta y Melilla, sin distancia a terminal de transporte de mercancías por tierra. Hacinas, Monasterio de la Sierra, Llívia y A Illa de Arousa tenían el dato vacío por cómo se calculaba y se corrigió el 27 de noviembre de 2026 (PR #61, notebook 02): ahora tienen perfil.
 4. **El índice hídrica usa datos estimados** (722 de agua subterránea y 24 de estrés hídrico), con error medio de 12,8 puntos. El agua química no está incluida.
 5. **El grupo 1 se define por la presión hídrica.**
 6. **`es_atipico` vale 0 en todos:** en v02 no se evalúan atípicos.
