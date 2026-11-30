@@ -11,7 +11,7 @@ Este informe cuenta **cómo se llegó** a los 4 perfiles de municipios actuales 
 - **K=4 se eligió por interpretación, no por una métrica.** El silhouette es más alto con K=2 (0,307) y baja hasta 0,253 con K=8 (0,290 con K=4). K=3 también sería defendible.
 - Los grupos son **estables**: con distintas semillas el resultado es casi igual (ARI mínimo 0,995 con K=4).
 - **Un perfil no es un riesgo.** Describe el territorio; no dice si es bueno o malo para una actividad. El riesgo se calcula aparte.
-- Es un análisis **exploratorio**. Los nombres de los perfiles son provisionales (los cierra Gema).
+- Es un análisis **exploratorio**. Los nombres de los perfiles los cerró Gema (producto).
 
 ## 2. Por qué se cambió el modelo (v01 → v02)
 
@@ -77,10 +77,10 @@ Los grupos se ordenan por la media del índice de logística (0 = mejor).
 
 | Grupo | Perfil | Municipios | Logística | Hídrica | Conectividad |
 |---|---|---|---|---|---|
-| 0 | Buena logística y buena conectividad | 1.876 | 75 | 40 | 66 |
-| 1 | Logística media-buena con mucha presión hídrica | 1.584 | 58 | 80 | 59 |
-| 2 | Logística baja y mal conectados | 2.470 | 40 | 42 | 24 |
-| 3 | Logística baja pero bien conectados | 2.045 | 33 | 43 | 59 |
+| 0 | Mayor acceso logístico y mayor cobertura digital | 1.876 | 75 | 40 | 66 |
+| 1 | Mayor presión hídrica | 1.584 | 58 | 80 | 59 |
+| 2 | Menor acceso logístico y menor cobertura digital | 2.470 | 40 | 42 | 24 |
+| 3 | Menor acceso logístico y mayor cobertura digital | 2.045 | 33 | 43 | 59 |
 
 Medias de cada índice. Las medianas de las variables originales están en `data/reference/perfiles_definicion_v02.csv`.
 
@@ -110,8 +110,7 @@ Para cada municipio, los 5 más **cercanos en el mapa**, en `data/reference/muni
 6. **`es_atipico` vale 0 en todos:** en v02 no se evalúan atípicos.
 7. **Ajustado con todos los municipios a la vez:** no se ha medido con municipios nuevos.
 8. **El perfil no incluye** población, paro, viento ni riesgos naturales (incendios, inundaciones): se consultan aparte.
-9. **Los nombres de los perfiles son provisionales.**
-10. **Modelo exploratorio:** no usar para decidir inversiones.
+9. **Modelo exploratorio:** no usar para decidir inversiones.
 
 ## 8. Cómo se usa
 

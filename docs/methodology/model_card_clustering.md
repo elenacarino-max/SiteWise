@@ -38,14 +38,14 @@ K-Means con **K=4**, `n_init=20`, semilla 42, sobre los tres índices. No hay PC
 
 ## Perfiles
 
-Los nombres están en `src/sitewise/ml/perfiles.py` y son **provisionales** (los cierra Gema).
+Los nombres están en `src/sitewise/ml/perfiles.py` y los cerró Gema (producto).
 
 | Grupo | Perfil | Municipios | Suelo ind. (%, mediana) | Autovía (km) | Terminal (km) | Estrés hídrico (%) | Fibra (%) | 5G (%) |
 |---|---|---|---|---|---|---|---|---|
-| 0 | Buena logística y buena conectividad | 1.876 | 0,54 | 3,0 | 29,0 | 41 | 96 | 100 |
-| 1 | Logística media-buena con mucha presión hídrica | 1.584 | 0,10 | 6,7 | 53,2 | 295 | 95 | 100 |
-| 2 | Logística baja y mal conectados | 2.470 | 0,00 | 15,0 | 62,2 | 58 | 75 | 89 |
-| 3 | Logística baja pero bien conectados | 2.045 | 0,00 | 19,5 | 77,5 | 59 | 94 | 100 |
+| 0 | Mayor acceso logístico y mayor cobertura digital | 1.876 | 0,54 | 3,0 | 29,0 | 41 | 96 | 100 |
+| 1 | Mayor presión hídrica | 1.584 | 0,10 | 6,7 | 53,2 | 295 | 95 | 100 |
+| 2 | Menor acceso logístico y menor cobertura digital | 2.470 | 0,00 | 15,0 | 62,2 | 58 | 75 | 89 |
+| 3 | Menor acceso logístico y mayor cobertura digital | 2.045 | 0,00 | 19,5 | 77,5 | 59 | 94 | 100 |
 
 Medias de los índices por grupo (logística / hídrica / conectividad): 75/40/66, 58/80/59, 40/42/24 y 33/43/59. Todas las cifras por grupo están en `data/reference/perfiles_definicion_v02.csv`.
 
@@ -82,10 +82,9 @@ Para cada municipio, los 5 más **cercanos en el mapa**, en `data/reference/muni
 5. **El grupo 1 se define por la presión hídrica.** El estrés hídrico toma valores superiores a 100 en los datos (mediana 295 en ese grupo).
 6. **No incluye población, paro, viento ni riesgos naturales.** Un municipio de un perfil puede tener un riesgo natural alto o bajo; eso se consulta aparte.
 7. **Atípicos:** `es_atipico` vale 0 en todos los municipios porque **no se evalúa en v02**. En v01 salía de un DBSCAN sobre variables con valores extremos (población); los índices de v02 son percentiles de 0 a 100 y no tienen extremos. El campo se mantiene porque la API y la base de datos lo esperan.
-8. **Nombres y descripciones provisionales**, pendientes de Gema.
-9. **Ajustado con todos los municipios**: no se ha medido cómo se comporta con municipios nuevos.
-10. Modelo **exploratorio**: no usar para decidir inversiones ni para clasificar municipios como adecuados o no.
-11. **Cercano no es misma cuenca ni mismo relieve.** La distancia es en línea recta entre un punto por municipio: dos municipios cercanos pueden estar en cuencas distintas, y en municipios muy extensos la distancia entre puntos no es la distancia entre sus límites.
+8. **Ajustado con todos los municipios**: no se ha medido cómo se comporta con municipios nuevos.
+9. Modelo **exploratorio**: no usar para decidir inversiones ni para clasificar municipios como adecuados o no.
+10. **Cercano no es misma cuenca ni mismo relieve.** La distancia es en línea recta entre un punto por municipio: dos municipios cercanos pueden estar en cuencas distintas, y en municipios muy extensos la distancia entre puntos no es la distancia entre sus límites.
 
 ## Cómo regenerarlo
 
