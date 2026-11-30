@@ -75,7 +75,7 @@ Helen agrupa los municipios en 4 perfiles (v02) para describirlos en lenguaje se
 **Un perfil NO es una nota ni un riesgo**: dice a qué otros municipios se parece, no si es bueno o malo
 para una actividad. El agente nunca lo mezcla con riesgo o atractivo.
 
-- `/ficha` y `/evaluacion` incluyen `perfil`: `cluster` (0–4), `nombre`, `descripcion`, `es_atipico`
+- `/ficha` y `/evaluacion` incluyen `perfil`: `cluster` (0–3), `nombre`, `descripcion`, `es_atipico`
   (solo una pista), `version_modelo` y un `aviso`. Es `null` si la API no tiene perfiles cargados.
 - `GET /perfiles`: los perfiles (4 en la v02) con su descripción, las medianas de cada variable y los índices medios
   (`indices`: logística, hídrica y conectividad, de 0 a 100).

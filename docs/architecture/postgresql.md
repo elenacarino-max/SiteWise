@@ -67,7 +67,9 @@ su propio esquema y lo borra al terminar:
 SITEWISE_TEST_DATABASE_URL=postgresql://USUARIO:CLAVE@127.0.0.1:5432/sitewise python -m pytest -q
 ```
 
-## Pendiente de verificar
+## PostGIS
 
-PostGIS no está probado: mi entorno de pruebas no lo incluye. La carga con PostGIS se comprueba con la
-imagen `postgis/postgis` de Docker.
+Probado el 29 de noviembre de 2026 con la imagen `postgis/postgis:16-3.4` del `docker-compose.yml`
+(Windows, puerto 5433): los 28 tests de `tests/data/test_postgres.py` pasan, incluido
+`test_postgis_si_la_base_lo_tiene`, que comprueba que la carga activa PostGIS. Con una base sin PostGIS
+ese test se omite y la carga sigue funcionando sin la columna `geom`.

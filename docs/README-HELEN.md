@@ -24,7 +24,7 @@ El modelo anterior (v01: 7 variables, PCA y K=5) se sustituyó tras la revisión
 
 Tres índices de 0 a 100, que son las 3 entradas del clustering:
 
-- **Logística:** % de suelo industrial, distancia a autovía y distancia a terminal de mercancías.
+- **Logística:** % de suelo industrial, distancia a autovía y distancia a terminal de transporte de mercancías.
 - **Hídrica:** estrés hídrico y agua subterránea en mal estado cuantitativo (presión sobre los acuíferos, no inundaciones).
 - **Conectividad:** fibra FTTH y 5G.
 
@@ -42,7 +42,7 @@ Detalle de cada variable y de los ficheros derivados: `docs/data/DICCIONARIO_DAT
 
 | Dato | Municipios | Tratamiento |
 |---|---|---|
-| Distancia a terminal de mercancías | 157 (Baleares, Canarias, Ceuta y Melilla) | No se imputa: sin perfil |
+| Distancia a terminal de transporte de mercancías | 157 (Baleares, Canarias, Ceuta y Melilla) | No se imputa: sin perfil |
 | Agua subterránea (acuíferos) | 722 | Media de los 5 municipios cercanos con dato; se marca como aproximado |
 | Estrés hídrico | 24 | Igual que el anterior |
 
@@ -96,6 +96,6 @@ indices = construir_indices(datos, componentes)  # idx_logistica, idx_hidrica, i
 
 ## 9. Texto propuesto para el README general
 
-> **Perfiles de municipio.** SiteWise agrupa los municipios españoles en 4 perfiles según su logística (suelo industrial, autovía y terminal de mercancías), su presión hídrica y su conectividad digital, mediante K-Means sobre tres índices de 0 a 100. Cada experimento se registra en MLflow. El código reutilizable está en `src/sitewise/ml/` (scikit-learn, con pruebas en `tests/ml/`). Los grupos son exploratorios y describen el territorio: no puntúan. Los valores estimados con municipios cercanos (agua) se muestran siempre como `aproximado`.
+> **Perfiles de municipio.** SiteWise agrupa los municipios españoles en 4 perfiles según su logística (suelo industrial, autovía y terminal de transporte de mercancías), su presión hídrica y su conectividad digital, mediante K-Means sobre tres índices de 0 a 100. Cada experimento se registra en MLflow. El código reutilizable está en `src/sitewise/ml/` (scikit-learn, con pruebas en `tests/ml/`). Los grupos son exploratorios y describen el territorio: no puntúan. Los valores estimados con municipios cercanos (agua) se muestran siempre como `aproximado`.
 
 Enlaces recomendados: `docs/data/DICCIONARIO_DATASET.md`, `docs/methodology/seleccion_variables_ml.md` y `docs/methodology/model_card_clustering.md`.

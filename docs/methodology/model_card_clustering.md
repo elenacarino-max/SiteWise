@@ -77,7 +77,7 @@ Para cada municipio, los 5 más **cercanos en el mapa**, en `data/reference/muni
 
 1. **Es un continuo, no cuatro bloques separados.** Un municipio cerca de la frontera entre dos perfiles podría estar en cualquiera de los dos.
 2. **K=4 no lo eligen las métricas** (ver arriba). Es una decisión de interpretación defendible, no la única.
-3. **157 municipios sin perfil** (1,93 %): Baleares (67), Canarias (88), Ceuta y Melilla, sin distancia a terminal de mercancías por tierra. Hacinas, Monasterio de la Sierra, Llívia y A Illa de Arousa tenían el dato vacío por cómo se calculaba; se corrigió el 27 de noviembre de 2026 (PR #61, notebook 02) y ahora tienen perfil. La distancia a terminal no se imputa porque estimarla desde un vecino no tendría sentido por tierra.
+3. **157 municipios sin perfil** (1,93 %): Baleares (67), Canarias (88), Ceuta y Melilla, sin distancia a terminal de transporte de mercancías por tierra. Hacinas, Monasterio de la Sierra, Llívia y A Illa de Arousa tenían el dato vacío por cómo se calculaba; se corrigió el 27 de noviembre de 2026 (PR #61, notebook 02) y ahora tienen perfil. La distancia a terminal no se imputa porque estimarla desde un vecino no tendría sentido por tierra.
 4. **La dimensión hídrica usa datos estimados**: 722 municipios sin masa de agua catalogada (acuíferos) y 24 sin estrés hídrico, completados con los 5 municipios cercanos. Comprobado ocultando municipios y estimándolos con vecinos de otras provincias, el error medio es de 12,8 puntos (16,5 si se rellena con 0 y 26,1 con la media) y la correlación con el valor real es de 0,67. Es una aproximación: se marca en `perfiles_estado_v02.csv` y en la app como aproximado. El agua química no está incluida (solo la cuantitativa).
 5. **El grupo 1 se define por la presión hídrica.** El estrés hídrico toma valores superiores a 100 en los datos (mediana 295 en ese grupo).
 6. **No incluye población, paro, viento ni riesgos naturales.** Un municipio de un perfil puede tener un riesgo natural alto o bajo; eso se consulta aparte.
@@ -103,4 +103,3 @@ Cada notebook de la serie 04–10 comprueba al empezar que el anterior se ha eje
 - `src/sitewise/ml/indices.py` (índices y estimación con vecinos), `src/sitewise/ml/experimentos.py` (métricas de K-Means), `src/sitewise/ml/perfiles.py` (nombres y tabla), `src/sitewise/ml/cercanos.py` (municipios cercanos)
 - `notebooks/04_decision_variables_perfil.ipynb`, `05_clustering_kmeans.ipynb`, `06_mlflow_experimentos.ipynb`, `07_perfiles_municipios.ipynb`, `08_estimaciones_vecinos_app.ipynb`, `10_municipios_cercanos.ipynb`
 - `docs/methodology/seleccion_variables_ml.md` (criterios de selección de variables)
-- `src/sitewise/ml/pipeline.py` es el pipeline de v01 (PCA); ya no lo usa ningún notebook
