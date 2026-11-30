@@ -6,7 +6,7 @@ Documentación de los datos de SiteWise: qué versiones hay, dónde está cada d
 
 | Versión | Indicadores | Estado | Dónde se documenta |
 |---|---|---|---|
-| v04 candidata | 43 (los 36 de v03 y 7 de riesgos naturales) | Versión de datos de la demo y del modelo de perfiles. Generada el 26 de noviembre de 2026; el 30 de noviembre se volvieron a ejecutar los notebooks | [Sección 8 del diccionario](DICCIONARIO_DATASET.md#8-dataset-v04-candidata-43-indicadores) |
+| v04 candidata | 43 (los 36 de v03 y 7 de riesgos naturales) | Versión de datos de la demo y del modelo de perfiles. Generada el 26 de noviembre de 2026; el 30 de noviembre se volvieron a ejecutar los notebooks | [Sección 8 del diccionario](DICCIONARIO_DATASET.md#8-dataset-v04-candidata-43-indicadores) y [metodología](sitewise_v04/METODOLOGIA.md) |
 | v03 | 36 | Dataset oficial, generado el 14 de noviembre de 2026 y vuelto a ejecutar el 30 de noviembre tras corregir las distancias logísticas de cuatro municipios. 8.132 municipios y 292.752 observaciones | [Diccionario](DICCIONARIO_DATASET.md) y [metodología](sitewise_v03/METODOLOGIA.md) |
 | v02 | 25 series | Ampliación de solar, agua, logística y suelo (notebook 02) | Carpeta [sitewise_v02](sitewise_v02/): `validacion.json`, `comprobaciones_entrega.json`, `manifest_entrega.json` |
 | v01 | — | Primera entrega. Histórica | [fuentes](sitewise_v01/fuentes.csv) y [calidad por indicador](sitewise_v01/calidad_indicadores.csv) |
@@ -17,6 +17,9 @@ Documentación de los datos de SiteWise: qué versiones hay, dónde está cada d
 |---|---|
 | Campos, tipos y estados de cada fichero (v03 y v04) | [DICCIONARIO_DATASET.md](DICCIONARIO_DATASET.md) |
 | Decisiones de integración de v03 (SEPE, viento, agua) | [sitewise_v03/METODOLOGIA.md](sitewise_v03/METODOLOGIA.md) |
+| Cómo se construyen los 7 indicadores de riesgos naturales de v04 y sus límites | [sitewise_v04/METODOLOGIA.md](sitewise_v04/METODOLOGIA.md) |
+| De dónde sale cada dato y bajo qué condiciones se puede reutilizar | [FUENTES_Y_LICENCIAS.md](FUENTES_Y_LICENCIAS.md) |
+| Documentos antiguos de entrega (ya no son instrucciones vigentes) | [../archivo/](../archivo/README.md) |
 | Fuentes y fecha de descarga | [manifest_fuentes.csv](sitewise_v03/manifest_fuentes.csv) (v03) y [fuentes.csv](sitewise_v01/fuentes.csv) (v01) |
 | Lista de ficheros del paquete con su SHA-256 | [manifest_paquete.json](sitewise_v03/manifest_paquete.json) |
 | Controles de calidad | [03_dataset_consolidado_v03.html](sitewise_v03/03_dataset_consolidado_v03.html) (comprobaciones de v03), [validacion.json](sitewise_v02/validacion.json) (v02) y [calidad_indicadores.csv](sitewise_v01/calidad_indicadores.csv) (v01) |
