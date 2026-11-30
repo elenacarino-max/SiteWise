@@ -4,6 +4,7 @@ Pruebas unitarias para el Agente Analista (SiteWiseAnalyzer) con LLM y Retriever
 
 import json
 import unittest
+from io import BytesIO
 from unittest.mock import MagicMock, patch
 
 from sitewise.agent.analyzer import SiteWiseAnalyzer
@@ -11,6 +12,19 @@ from sitewise.agent.analyzer import SiteWiseAnalyzer
 
 class TestSiteWiseAnalyzer(unittest.TestCase):
     """Batería de pruebas para las herramientas y el loop de ejecución del Analista."""
+
+    def test_apetito_consulta_api_y_guarda_evidencia(self):
+        with patch(
+            "sitewise.agent.analyzer.urlopen",
+            return_value=BytesIO(b'{"estado":"no_evaluable"}'),
+        ) as llamada:
+            salida = self.analyzer.tool_consultar_apetito("01001", natural=2)
+
+        url = llamada.call_args.args[0]
+        self.assertIn("/municipios/01001/apetito?", url)
+        self.assertIn("natural=2", url)
+        self.assertIn("no_evaluable", salida)
+        self.assertIn(salida, self.analyzer.ultimos_datos_recuperados)
 
     def setUp(self):
         with patch("sitewise.agent.analyzer.Groq"):
@@ -48,6 +62,7 @@ class TestSiteWiseAnalyzer(unittest.TestCase):
         self.assertIn("Ortuella", resultado)
         self.assertIn("48083", resultado)
         self.assertEqual(len(self.analyzer.ultimos_datos_recuperados), 1)
+        self.assertIn("superficie cartografiada", self.analyzer.ultimos_datos_recuperados[0])
 
     def test_tool_buscar_municipios_sin_resultados(self):
         """Verifica el mensaje retornado cuando no hay municipios que cumplan los filtros."""
@@ -66,6 +81,7 @@ class TestSiteWiseAnalyzer(unittest.TestCase):
         resultado = self.analyzer.tool_consultar_municipio_ine("48083")
         self.assertIn("Ficha Municipal Exacta (INE 48083)", resultado)
         self.assertIn("PERFIL EXACTO ORTUELLA", resultado)
+        self.assertIn("no informa de suelo libre", resultado)
 
     def test_tool_consultar_municipio_ine_no_encontrado(self):
         """Verifica el mensaje cuando el código INE no existe."""

@@ -7,7 +7,7 @@ Aplicación para explorar municipios de España y comparar posibles ubicaciones 
 - **Explorar.** Mapa de 8.132 municipios, con Canarias en un recuadro, y búsqueda por municipio o provincia. Además de la vista base, el mapa ofrece cinco capas de datos con leyenda: suelo industrial cartografiado, distancia a autovía, fibra, 5G y estrés hídrico.
 - **Detalle.** Ficha con 17 indicadores agrupados en suelo y logística, conectividad, población y empleo, energía, y agua y riesgos históricos. Muestra la fuente y el periodo cuando están disponibles.
 - **Comparar.** Tabla para hasta tres municipios, con indicaciones como «Mayor cobertura de fibra» cuando los datos permiten distinguir una ubicación. La selección se borra al recargar la página.
-- **Asistente SiteWise.** Panel con preguntas de ejemplo y un campo para escribir. El envío se habilitará al integrar la API del asistente.
+- **Asistente SiteWise.** Panel con preguntas de ejemplo. Con el backend y Groq configurados, envía una pregunta y muestra la respuesta supervisada.
 
 ## Cómo arrancarlo y probarlo
 
@@ -19,7 +19,7 @@ npm ci
 npm run dev
 ```
 
-Abre la URL `Local` que imprime Vite. Puedes usar el mapa y consultar o comparar los indicadores incluidos en el repositorio sin iniciar la API.
+Abre <http://127.0.0.1:5174>. Puedes usar el mapa y consultar o comparar los indicadores incluidos en el repositorio sin iniciar la API.
 
 1. En **Explorar**, cambia **Capa del mapa** a **Cobertura de fibra** y revisa la leyenda.
 2. Busca un municipio, selecciónalo y pulsa **Ver ficha**.
@@ -39,12 +39,20 @@ Para probarla, arranca la [API](../api/README.md) desde la raíz del repositorio
 
 ```bash
 python -m pip install -e ".[api]"
-python -m uvicorn --app-dir apps/api sitewise_api.main:app
+python -m apps.api.sitewise_api.main
 ```
 
-El backend necesita los CSV municipales locales o una conexión a PostgreSQL. Vite reenvía `/api` a `http://127.0.0.1:8000` en desarrollo y vista previa. Puedes cambiar el destino con `SITEWISE_API_TARGET` al iniciar Vite. En producción, configura el proxy de `/api` para que lo reenvíe sin ese prefijo, o define `VITE_SITEWISE_API_BASE_URL` al compilar. Si la URL apunta a otro origen, este debe permitir el origen del frontend mediante CORS.
+El backend necesita los CSV municipales locales o una conexión a PostgreSQL. Vite reenvía `/api` a `http://127.0.0.1:8001` en desarrollo y vista previa. Puedes cambiar el destino con `SITEWISE_API_TARGET` al iniciar Vite. En producción, configura el proxy de `/api` para que lo reenvíe sin ese prefijo, o define `VITE_SITEWISE_API_BASE_URL` al compilar. Si la URL apunta a otro origen, este debe permitir el origen del frontend mediante CORS.
 
 Selecciona una actividad en **Explorar**, **Detalle** o **Comparar**. Detalle consulta la evaluación del municipio. Comparar solicita la evaluación de dos o tres municipios y conserva la tabla de indicadores descriptivos. En Explorar, las capas de riesgo y atractivo usan las notas del endpoint `GET /actividades/{actividad}/mapa`. Las dimensiones se muestran por separado, con el aviso de reglas provisionales cuando corresponda. El mapa distingue las notas parciales con un contorno discontinuo.
+
+## Apetito de riesgo
+
+En **Explorar** o **Ranking**, selecciona una actividad evaluada y abre **Apetito de riesgo**.
+Puedes partir de un perfil orientativo o ajustar la tolerancia de cada bloque. Cambia
+**Municipios que se muestran** para consultar por separado los que tienen datos insuficientes
+o quedan fuera. En **Detalle** y **Comparar**, el resultado muestra el motivo de cada indicador.
+Los umbrales son provisionales y los candidatos compatibles deben cumplir los requisitos mínimos.
 
 ## Datos municipales
 
@@ -70,4 +78,3 @@ El comando actualiza `apps/frontend/public/indicadores-municipales.json`. La pre
 ## Integraciones pendientes
 
 - Incorporar los perfiles territoriales cuando se valide la versión de clustering que se publicará.
-- Conectar el envío de preguntas con la API del asistente.

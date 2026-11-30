@@ -582,6 +582,15 @@ details[open] > .titulo-desplegable .flecha-desplegable {
   font-weight: 700;
 }
 
+.respuesta-asistente {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.respuesta-asistente > div {
+  white-space: pre-wrap;
+}
+
 .campo-asistente textarea {
   inline-size: 100%;
   min-inline-size: 0;

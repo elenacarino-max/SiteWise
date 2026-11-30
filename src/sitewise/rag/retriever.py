@@ -6,6 +6,7 @@ sobre el índice vectorial Chroma de SiteWise.
 import logging
 from typing import Any
 
+from sitewise.db.repositorio import sin_acentos
 from sitewise.rag.indexer import SiteWiseIndexer
 
 logger = logging.getLogger(__name__)
@@ -44,8 +45,11 @@ class SiteWiseRetriever:
             condiciones.append({"ccaa": ccaa})
         if cod_ine:
             condiciones.append({"cod_ine": str(cod_ine)})
-        if cluster:
-            condiciones.append({"cluster": str(cluster)})
+        if cluster is not None and (criterio := str(cluster).strip()):
+            if criterio.isdecimal():
+                condiciones.append({"cluster": str(int(criterio))})
+            else:
+                condiciones.append({"$or": [{"cluster": criterio}, {"perfil_busqueda": sin_acentos(criterio)}]})
         if min_suelo_industrial_ha is not None:
             condiciones.append({"suelo_industrial_ha": {"$gte": float(min_suelo_industrial_ha)}})
         if max_estres_hidrico_pct is not None:

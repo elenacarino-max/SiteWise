@@ -38,14 +38,14 @@ K-Means con **K=4**, `n_init=20`, semilla 42, sobre los tres índices. No hay PC
 
 ## Perfiles
 
-Los nombres están en `src/sitewise/ml/perfiles.py` y son **provisionales** (los cierra Gema).
+Los nombres están en `src/sitewise/ml/perfiles.py` y los cerró Gema (producto).
 
 | Grupo | Perfil | Municipios | Suelo ind. (%, mediana) | Autovía (km) | Terminal (km) | Estrés hídrico (%) | Fibra (%) | 5G (%) |
 |---|---|---|---|---|---|---|---|---|
-| 0 | Buena logística y buena conectividad | 1.876 | 0,54 | 3,0 | 29,0 | 41 | 96 | 100 |
-| 1 | Logística media-buena con mucha presión hídrica | 1.584 | 0,10 | 6,7 | 53,2 | 295 | 95 | 100 |
-| 2 | Logística baja y mal conectados | 2.470 | 0,00 | 15,0 | 62,2 | 58 | 75 | 89 |
-| 3 | Logística baja pero bien conectados | 2.045 | 0,00 | 19,5 | 77,5 | 59 | 94 | 100 |
+| 0 | Mayor acceso logístico y mayor cobertura digital | 1.876 | 0,54 | 3,0 | 29,0 | 41 | 96 | 100 |
+| 1 | Mayor presión hídrica | 1.584 | 0,10 | 6,7 | 53,2 | 295 | 95 | 100 |
+| 2 | Menor acceso logístico y menor cobertura digital | 2.470 | 0,00 | 15,0 | 62,2 | 58 | 75 | 89 |
+| 3 | Menor acceso logístico y mayor cobertura digital | 2.045 | 0,00 | 19,5 | 77,5 | 59 | 94 | 100 |
 
 Medias de los índices por grupo (logística / hídrica / conectividad): 75/40/66, 58/80/59, 40/42/24 y 33/43/59. Todas las cifras por grupo están en `data/reference/perfiles_definicion_v02.csv`.
 
@@ -77,15 +77,14 @@ Para cada municipio, los 5 más **cercanos en el mapa**, en `data/reference/muni
 
 1. **Es un continuo, no cuatro bloques separados.** Un municipio cerca de la frontera entre dos perfiles podría estar en cualquiera de los dos.
 2. **K=4 no lo eligen las métricas** (ver arriba). Es una decisión de interpretación defendible, no la única.
-3. **157 municipios sin perfil** (1,93 %): Baleares (67), Canarias (88), Ceuta y Melilla, sin distancia a terminal de mercancías por tierra. Hacinas, Monasterio de la Sierra, Llívia y A Illa de Arousa tenían el dato vacío por cómo se calculaba; se corrigió el 27 de noviembre de 2026 (PR #61, notebook 02) y ahora tienen perfil. La distancia a terminal no se imputa porque estimarla desde un vecino no tendría sentido por tierra.
+3. **157 municipios sin perfil** (1,93 %): Baleares (67), Canarias (88), Ceuta y Melilla, sin distancia a terminal de transporte de mercancías por tierra. Hacinas, Monasterio de la Sierra, Llívia y A Illa de Arousa tenían el dato vacío por cómo se calculaba; se corrigió el 27 de noviembre de 2026 (PR #61, notebook 02) y ahora tienen perfil. La distancia a terminal no se imputa porque estimarla desde un vecino no tendría sentido por tierra.
 4. **La dimensión hídrica usa datos estimados**: 722 municipios sin masa de agua catalogada (acuíferos) y 24 sin estrés hídrico, completados con los 5 municipios cercanos. Comprobado ocultando municipios y estimándolos con vecinos de otras provincias, el error medio es de 12,8 puntos (16,5 si se rellena con 0 y 26,1 con la media) y la correlación con el valor real es de 0,67. Es una aproximación: se marca en `perfiles_estado_v02.csv` y en la app como aproximado. El agua química no está incluida (solo la cuantitativa).
 5. **El grupo 1 se define por la presión hídrica.** El estrés hídrico toma valores superiores a 100 en los datos (mediana 295 en ese grupo).
 6. **No incluye población, paro, viento ni riesgos naturales.** Un municipio de un perfil puede tener un riesgo natural alto o bajo; eso se consulta aparte.
 7. **Atípicos:** `es_atipico` vale 0 en todos los municipios porque **no se evalúa en v02**. En v01 salía de un DBSCAN sobre variables con valores extremos (población); los índices de v02 son percentiles de 0 a 100 y no tienen extremos. El campo se mantiene porque la API y la base de datos lo esperan.
-8. **Nombres y descripciones provisionales**, pendientes de Gema.
-9. **Ajustado con todos los municipios**: no se ha medido cómo se comporta con municipios nuevos.
-10. Modelo **exploratorio**: no usar para decidir inversiones ni para clasificar municipios como adecuados o no.
-11. **Cercano no es misma cuenca ni mismo relieve.** La distancia es en línea recta entre un punto por municipio: dos municipios cercanos pueden estar en cuencas distintas, y en municipios muy extensos la distancia entre puntos no es la distancia entre sus límites.
+8. **Ajustado con todos los municipios**: no se ha medido cómo se comporta con municipios nuevos.
+9. Modelo **exploratorio**: no usar para decidir inversiones ni para clasificar municipios como adecuados o no.
+10. **Cercano no es misma cuenca ni mismo relieve.** La distancia es en línea recta entre un punto por municipio: dos municipios cercanos pueden estar en cuencas distintas, y en municipios muy extensos la distancia entre puntos no es la distancia entre sus límites.
 
 ## Cómo regenerarlo
 
@@ -103,4 +102,3 @@ Cada notebook de la serie 04–10 comprueba al empezar que el anterior se ha eje
 - `src/sitewise/ml/indices.py` (índices y estimación con vecinos), `src/sitewise/ml/experimentos.py` (métricas de K-Means), `src/sitewise/ml/perfiles.py` (nombres y tabla), `src/sitewise/ml/cercanos.py` (municipios cercanos)
 - `notebooks/04_decision_variables_perfil.ipynb`, `05_clustering_kmeans.ipynb`, `06_mlflow_experimentos.ipynb`, `07_perfiles_municipios.ipynb`, `08_estimaciones_vecinos_app.ipynb`, `10_municipios_cercanos.ipynb`
 - `docs/methodology/seleccion_variables_ml.md` (criterios de selección de variables)
-- `src/sitewise/ml/pipeline.py` es el pipeline de v01 (PCA); ya no lo usa ningún notebook

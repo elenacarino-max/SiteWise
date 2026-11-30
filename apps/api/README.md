@@ -9,13 +9,17 @@ Desde la raíz del repo, con el entorno activado:
 
 ```bash
 python -m pip install -e ".[api]"
-python -m uvicorn --app-dir apps/api sitewise_api.main:app --reload
+python -m apps.api.sitewise_api.main
 ```
 
-Documentación interactiva: <http://127.0.0.1:8000/docs>
+Documentación interactiva: <http://127.0.0.1:8001/docs>
 
-Los datos se leen de `data/processed/sitewise_v03/` (`municipios.csv`, `indicadores.csv` y `valores.csv`,
-que no están en Git). Para usar otra carpeta, define `SITEWISE_DATA_DIR`. Sin datos, `/health` responde
+En modo CSV, la API selecciona la versión completa más reciente en `data/processed/sitewise_vNN/`
+(a partir de v03). También acepta `sitewise_v04_candidata`, que es la entrega que genera el notebook 03A.
+La carpeta `sitewise_v04` tiene prioridad si existe y está completa. Cada versión necesita
+`municipios.csv`, `indicadores.csv` y `valores_app.csv` o `valores.csv` de esa misma carpeta.
+Se puede elegir otra ruta con `SITEWISE_DATA_DIR`. Reinicia la API después de incorporar o seleccionar otra versión.
+Sin datos, `/health` responde
 `datos_cargados: false` y el resto de rutas devuelven un 503 con `error: datos_no_disponibles`.
 
 ## Endpoints
@@ -30,6 +34,10 @@ que no están en Git). Para usar otra carpeta, define `SITEWISE_DATA_DIR`. Sin d
 | `GET /municipios/{cod_ine}/cercanos` | Los 5 municipios geográficamente más próximos (posición y distancia en km). No depende del perfil |
 | `GET /municipios/{cod_ine}/similares` | Municipios con el mismo perfil, del más cercano al más lejano (`provincia`, `ccaa`, `limite`, `desplazamiento`) |
 | `GET /actividades` | Actividades con reglas cargadas y si están aprobadas o son provisionales |
+| `GET /apetito/configuracion` | Bloques, umbrales provisionales y perfiles orientativos |
+| `GET /apetito/cobertura/natural` | Municipios con datos utilizables para cada indicador natural y para ambos |
+| `POST /asistente` | Pregunta al agente con contexto de la selección actual y devuelve la respuesta y su estado de revisión |
+| `GET /municipios/{cod_ine}/apetito` | Estado y motivos por indicador para los niveles solicitados |
 | `GET /municipios/{cod_ine}/evaluacion/{actividad}` | Riesgo y atractivo (separados), requisitos mínimos y cómo se ha calculado cada nota |
 | `GET /comparar?municipios=A,B[,C]&actividad=X` | Compara 2 o 3 municipios: tabla resumen, indicadores lado a lado y evaluación de cada uno |
 | `GET /actividades/{actividad}/ranking` | Municipios ordenados por UNA dimensión (`ordenar_por=atractivo\|riesgo`), con `provincia`, `ccaa`, `cumple_minimos`, `limite`, `desplazamiento` |
@@ -40,6 +48,41 @@ responde al instante porque guarda el resultado. En el ranking, atractivo se ord
 a mayor; los municipios sin nota en esa dimensión no se ordenan y se cuentan en `sin_nota`.
 
 Al comparar, riesgo y atractivo se muestran por separado: no hay nota única ni un municipio "ganador".
+
+Para usar el asistente, instala `.[api,agent]`, configura `GROQ_API_KEY` en el `.env` local y
+genera el [índice RAG](../../src/sitewise/rag/README.md). El cliente envía `pregunta` y puede incluir
+`municipio`, `comparados`, `actividad` y `apetito`. El agente envía la consulta y el contexto
+recuperado a Groq.
+
+Los límites del asistente web son globales y configurables con `SITEWISE_ASISTENTE_POR_MINUTO` (3)
+y `SITEWISE_ASISTENTE_POR_DIA` (30 por día UTC). Las consultas reservan cuota incluso
+si el proveedor falla. El registro SQLite se guarda en `SITEWISE_ASISTENTE_DB`. En despliegue,
+monta esa ruta en un volumen persistente. Varios procesos en el mismo servidor pueden usar ese mismo
+archivo. Si se despliega en varios servidores, usa un almacén de cuotas compartido antes de escalar.
+Cada consulta admite hasta dos rondas con el supervisor y hasta ocho llamadas al proveedor, sin
+reintentos automáticos.
+El supervisor usa por defecto en la plantilla `openai/gpt-oss-20b`. Se separó del analista
+`openai/gpt-oss-120b` tras observar saturación de la cuota de tokens por minuto. Ambos modelos
+son configurables en el entorno.
+
+Para aplicar a la entrega activa las estimaciones del notebook 08, ejecuta desde la raíz
+`python -m scripts.preparar_agua_app` y reinicia la API. El script genera `valores_app.csv` y
+`dataset_municipal_app.csv`; después, reconstruye el índice si usas el asistente.
+
+El filtro de apetito se activa en mapa y ranking pasando niveles del 1 al 5 en
+`hidrico`, `natural`, `logistico`, `digital` o `socioeconomico`. Un nivel 0 desactiva el bloque.
+Por ejemplo, `?hidrico=3&digital=2` devuelve candidatos que cumplen los mínimos de la actividad y
+resultan compatibles, incluidas las cautelas por datos aproximados. `vista_apetito` permite consultar
+por separado `no_evaluable`, `fuera_de_tolerancia`, `no_cumple_minimos` o `todos`.
+Estas vistas requieren al menos un nivel activo. Si se piden con todos los niveles a 0, la API devuelve 422.
+Con el filtro activo, el ranking incluye al final los municipios de la vista seleccionada que carecen de nota.
+
+Los cortes P20 a P80 se calculan sobre datos utilizables de todo el dataset activo antes de aplicar
+filtros territoriales. Si falta un indicador exigido, el apetito queda sin evaluar aunque otro
+indicador rebase su umbral. La interfaz muestra la cobertura conjunta de JRC T100 y Civio antes de
+aplicar los mínimos o los filtros de actividad.
+En el nivel 5 se conserva la advertencia sobre cobertura o aproximación sin excluir por ese indicador.
+Los umbrales y perfiles v01 están pendientes de validación del equipo.
 
 Las reglas (pesos, sentidos y mínimos de cada actividad) se leen de `configs/actividades/reglas_actividad.csv`.
 Para usar otro fichero, define `SITEWISE_REGLAS`. Se cargan al arrancar: si cambias el CSV, reinicia la API.

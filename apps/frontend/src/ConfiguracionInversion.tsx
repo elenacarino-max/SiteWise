@@ -23,7 +23,7 @@ const catalogo: Record<string, Record<string, string>> = {
 }
 
 export default function ConfiguracionInversion({ id, actividades, sector, actividad, onCambiarSector,
-  onCambiarActividad, estado, aviso, tolerancia }: {
+  onCambiarActividad, estado, aviso }: {
   id: string
   actividades: Actividad[]
   sector: string
@@ -32,7 +32,6 @@ export default function ConfiguracionInversion({ id, actividades, sector, activi
   onCambiarActividad: (actividad: string) => void
   estado: 'inactivo' | 'cargando' | 'listo' | 'error'
   aviso?: string
-  tolerancia?: { valor: string; onCambiar: (valor: string) => void }
 }) {
   const codigosCatalogo = new Set(Object.values(catalogo).flatMap(Object.keys))
   const otras = actividades.filter(({ actividad: codigo }) => !codigosCatalogo.has(codigo))
@@ -64,18 +63,6 @@ export default function ConfiguracionInversion({ id, actividades, sector, activi
             ))}
           </select>
         </div>
-        {tolerancia && (
-          <div>
-            <label htmlFor={id + '-riesgo'}>Tolerancia al riesgo</label>
-            <select id={id + '-riesgo'} value={tolerancia.valor}
-              onChange={(evento) => tolerancia.onCambiar(evento.target.value)}
-              aria-describedby={id + '-riesgo-ayuda'}>
-              <option value="">Selecciona un nivel</option>
-              {['Baja', 'Equilibrada', 'Alta'].map((nivel) => <option key={nivel}>{nivel}</option>)}
-            </select>
-            <p id={id + '-riesgo-ayuda'}>Preferencia orientativa. Por ahora no modifica la evaluación.</p>
-          </div>
-        )}
       </div>
       <p id={id + '-estado'} role="status">
         {estado === 'cargando' ? 'Comprobando las actividades evaluables…' :
