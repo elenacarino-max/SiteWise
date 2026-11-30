@@ -150,6 +150,17 @@ select:disabled {
   max-inline-size: 100%;
 }
 
+.campos-inversion {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 12px;
+  inline-size: 100%;
+}
+
+.campos-inversion select {
+  inline-size: 100%;
+}
+
 .selector-actividad p,
 .nota-actividad {
   color: var(--text-secondary);
