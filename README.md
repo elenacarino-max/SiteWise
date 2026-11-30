@@ -89,10 +89,10 @@ Las dependencias se instalan por módulo, con extras: `api`, `ml`, `agent` y `db
 
 ```bash
 python -m pytest tests/api -q
-python -m uvicorn --app-dir apps/api sitewise_api.main:app --reload
+python -m apps.api.sitewise_api.main
 ```
 
-La documentación interactiva queda en <http://127.0.0.1:8000/docs>. La dirección raíz no tiene ruta y devuelve `Not Found`; es lo esperado. Para comprobar que funciona, abrir `/health`.
+La API escucha en el puerto 8001. La documentación interactiva queda en <http://127.0.0.1:8001/docs>. La dirección raíz no tiene ruta y devuelve `Not Found`; es lo esperado. Para comprobar que funciona, abrir <http://127.0.0.1:8001/health>. Este comando no recarga solo: tras cambiar código o datos, páralo (`Ctrl+C`) y vuelve a lanzarlo. Si el puerto 8001 está ocupado, usa otro con `python -m uvicorn --app-dir apps/api sitewise_api.main:app --port 8002` y arranca el frontend con `SITEWISE_API_TARGET=http://127.0.0.1:8002`.
 
 ### Arrancar el frontend
 
@@ -101,6 +101,8 @@ cd apps/frontend
 npm ci
 npm run dev
 ```
+
+Abre <http://127.0.0.1:5174>. El puerto es fijo: si está ocupado, Vite no arranca. En ese caso usa otro con `npm run dev -- --port 5175`.
 
 Para la base de datos se necesita Docker Compose. Copiar .env.example a .env, completar POSTGRES_PASSWORD y ejecutar:
 

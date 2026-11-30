@@ -62,14 +62,16 @@ La carga borra y vuelve a crear las tablas en una sola transacción, así que se
 ```bash
 set -a; source .env; set +a
 export SITEWISE_DATABASE_URL="postgresql://$POSTGRES_USER:$POSTGRES_PASSWORD@127.0.0.1:${POSTGRES_PORT:-5432}/${POSTGRES_DB:-sitewise}"
-python -m uvicorn --app-dir apps/api sitewise_api.main:app --reload
+python -m apps.api.sitewise_api.main
 ```
+
+La API escucha en el puerto 8001 y no recarga sola: tras cambiar datos, párala y vuelve a lanzarla. Si el puerto está ocupado, usa `python -m uvicorn --app-dir apps/api sitewise_api.main:app --port 8002`.
 
 Para leer otra carpeta de datos con CSV, define `SITEWISE_DATA_DIR`.
 
 ## 5. Comprobar que está bien
 
-Abre `http://127.0.0.1:8000/health` (la dirección raíz `/` no tiene ruta y responde `Not Found`; es normal).
+Abre `http://127.0.0.1:8001/health` (la dirección raíz `/` no tiene ruta y responde `Not Found`; es normal).
 
 | Versión de datos | `municipios` | `indicadores` | `observaciones` | `perfiles_version` |
 |---|---|---|---|---|
