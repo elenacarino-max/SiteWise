@@ -220,6 +220,7 @@ class FilaMapa(BaseModel):
     atractivo_estado: str
     atractivo_confianza: float = 0.0
     cumple_minimos: str
+    apetito_estado: str | None = None
 
 
 class FilaRanking(FilaMapa):
@@ -230,11 +231,12 @@ class RespuestaRanking(BaseModel):
     actividad: str
     ordenado_por: str  # atractivo | riesgo
     orden: str  # mejor_primero | peor_primero
-    total: int  # municipios con nota en esa dimensión que cumplen los filtros
-    sin_nota: int  # municipios que cumplen los filtros pero no tienen nota en esa dimensión
+    total: int  # filas paginables; el filtro de apetito permite incluir municipios sin nota
+    sin_nota: int  # municipios de la vista sin nota en esa dimensión
     limite: int
     desplazamiento: int
     filas: list[FilaRanking]
+    resumen_apetito: dict[str, int] | None = None
     version_reglas: str
     reglas_provisionales: bool
     aviso_comparacion: str = (
@@ -247,6 +249,7 @@ class RespuestaMapa(BaseModel):
     actividad: str
     total: int
     filas: list[FilaMapa]
+    resumen_apetito: dict[str, int] | None = None
     version_reglas: str
     reglas_provisionales: bool
     aviso_alcance: str = AVISO_ALCANCE

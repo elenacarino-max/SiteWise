@@ -34,7 +34,7 @@ class BuscarMunicipiosSchema(BaseModel):
     min_suelo_industrial_ha: float = Field(
         0.0,
         ge=0.0,
-        description="Mínimo de hectáreas de suelo industrial requeridas (>= 0).",
+        description="Mínimo de hectáreas industriales cartografiadas (>= 0), sin verificar disponibilidad.",
     )
     max_estres_hidrico_pct: float = Field(
         100.0,
@@ -55,7 +55,7 @@ class BuscarMunicipiosSchema(BaseModel):
     )
     cluster: str | None = Field(
         None,
-        description="Etiqueta opcional del clúster municipal (ej. 'Polo Industrial').",
+        description="Identificador de clúster (p. ej. '0') o nombre exacto del perfil territorial.",
     )
 
 
@@ -77,6 +77,16 @@ class ConsultarMetodologiaSchema(BaseModel):
         min_length=2,
         description="Pregunta sobre la metodología de cálculo, fuentes o gobernanza del dataset de SiteWise.",
     )
+
+
+class ConsultarApetitoSchema(ConsultarMunicipioPorINESchema):
+    """Niveles elegidos por el usuario: 0 desactiva el bloque, 1 a 5 indican tolerancia."""
+
+    hidrico: int = Field(0, ge=0, le=5)
+    natural: int = Field(0, ge=0, le=5)
+    logistico: int = Field(0, ge=0, le=5)
+    digital: int = Field(0, ge=0, le=5)
+    socioeconomico: int = Field(0, ge=0, le=5)
 
 
 # ==============================================================================
@@ -113,6 +123,7 @@ class JudgeEvaluation(BaseModel):
         ...,
         description="Explicación detallada de los puntos fuertes y de las correcciones necesarias que el agente debe corregir si aprobado es False.",
     )
+    fallo_tecnico: bool = False
 
 
 # ==============================================================================
@@ -130,6 +141,7 @@ class SiteWiseGraphState(TypedDict):
     feedback_history: list[str]
     revision_count: int
     is_approved: bool
+    fallo_analista: str | None
     final_output: str
 
 
@@ -141,8 +153,22 @@ AGENT_TOOLS_SCHEMA: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "consultar_apetito_sitewise",
+            "description": (
+                "Consulta a la API el resultado y los umbrales de apetito para un municipio. "
+                "Usa los niveles elegidos por el usuario: 0 desactivado y 1 a 5 de muy bajo a muy alto."
+            ),
+            "parameters": ConsultarApetitoSchema.model_json_schema(),
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "buscar_municipios_sitewise",
-            "description": "Busca fichas municipales reales en España utilizando semántica y filtros de suelo industrial, estrés hídrico, provincia, CCAA o clúster.",
+            "description": (
+                "Busca fichas municipales mediante semántica y filtros de suelo industrial "
+                "cartografiado, estrés hídrico, provincia, CCAA o clúster."
+            ),
             "parameters": BuscarMunicipiosSchema.model_json_schema(),
         },
     },

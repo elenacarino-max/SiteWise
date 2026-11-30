@@ -13,6 +13,8 @@ se puede cambiar por una versión que lea de PostgreSQL sin tocar el motor ni la
 
 from __future__ import annotations
 
+import os
+import re
 import unicodedata
 from pathlib import Path
 from typing import Any
@@ -24,6 +26,9 @@ from sitewise.db.perfiles import ErrorPerfiles, leer_cercanos, leer_perfiles
 from sitewise.scoring.modelos import Observacion
 
 FICHEROS = ("municipios.csv", "indicadores.csv")  # los de valores se eligen con `fichero_valores`
+PROCESADOS = Path("data/processed")
+VERSION_MINIMA = 3
+ENTREGA_V04 = "sitewise_v04_candidata"  # Nombre de salida del notebook 03A.
 
 # De valores_app.csv solo leo las columnas que uso (el fichero pesa unos 120 MB).
 COLUMNAS_VALORES = frozenset({
@@ -38,6 +43,33 @@ def fichero_valores(directorio: str | Path) -> Path:
     directorio = Path(directorio)
     app = directorio / "valores_app.csv"
     return app if app.is_file() else directorio / "valores.csv"
+
+
+def directorio_csv_desde_entorno(raiz: Path = Path(".")) -> Path:
+    """Selecciona la misma entrega CSV para API e indexación RAG."""
+    indicada = os.environ.get("SITEWISE_DATA_DIR")
+    if indicada:
+        return raiz / indicada
+
+    procesados = raiz / PROCESADOS
+    candidatas: list[tuple[int, bool, bool, Path]] = []
+    if procesados.is_dir():
+        for carpeta in procesados.iterdir():
+            nombre = re.fullmatch(r"(sitewise|sidewise)_v([0-9]+)", carpeta.name)
+            es_v04 = carpeta.name == ENTREGA_V04
+            if not carpeta.is_dir() or (nombre is None and not es_v04):
+                continue
+            version = int(nombre[2]) if nombre else 4
+            if version < VERSION_MINIMA:
+                continue
+            if (
+                all((carpeta / fichero).is_file() for fichero in FICHEROS)
+                and fichero_valores(carpeta).is_file()
+            ):
+                candidatas.append((version, not es_v04, carpeta.name.startswith("sitewise_"), carpeta))
+    if candidatas:
+        return max(candidatas)[3]
+    return procesados / f"sitewise_v{VERSION_MINIMA:02d}"
 
 
 class DatosNoDisponibles(RuntimeError):

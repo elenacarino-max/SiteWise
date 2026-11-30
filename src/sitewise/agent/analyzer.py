@@ -6,10 +6,13 @@ y evaluación de riesgos de SiteWise con Groq, RAG y soporte para feedback del s
 import json
 import logging
 import os
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Callable
+from urllib.error import URLError
+from urllib.parse import urlencode
+from urllib.request import urlopen
 
 from dotenv import load_dotenv
-from groq import Groq
+from groq import Groq, RateLimitError
 from pydantic import ValidationError
 
 from sitewise.agent.prompts import (
@@ -20,6 +23,7 @@ from sitewise.agent.prompts import (
 from sitewise.agent.schemas import (
     AGENT_TOOLS_SCHEMA,
     BuscarMunicipiosSchema,
+    ConsultarApetitoSchema,
     ConsultarMetodologiaSchema,
     ConsultarMunicipioPorINESchema,
 )
@@ -30,6 +34,16 @@ if TYPE_CHECKING:
 
 load_dotenv()
 logger = logging.getLogger(__name__)
+NOTA_SUELO_CARTOGRAFIADO = (
+    "Las hectáreas de suelo industrial de esta ficha son superficie cartografiada en el catálogo. "
+    "La ficha no informa de suelo libre, disponibilidad de parcelas ni aptitud urbanística."
+)
+
+
+class ErrorModeloAnalista(RuntimeError):
+    def __init__(self, causa: Exception):
+        self.codigo = "limite" if isinstance(causa, RateLimitError) else "error"
+        super().__init__("El modelo analista no pudo responder.")
 
 
 class SiteWiseAnalyzer:
@@ -41,9 +55,11 @@ class SiteWiseAnalyzer:
         self,
         model_name: str | None = None,
         retriever: "SiteWiseRetriever | None" = None,
+        consultar_apetito: Callable[[str, dict[str, int]], dict] | None = None,
     ):
         self.client = Groq(api_key=os.getenv("GROQ_API_KEY"))
         self.model = model_name or os.getenv("GROQ_MODEL", "llama-3.1-8b-instant")
+        self.consultar_apetito = consultar_apetito
         if retriever is not None:
             self.retriever = retriever
         else:
@@ -81,14 +97,15 @@ class SiteWiseAnalyzer:
         salida = []
         for i, res in enumerate(resultados, 1):
             meta = res["metadata"]
+            contenido = f"{res['content']}\n{NOTA_SUELO_CARTOGRAFIADO}"
             bloque = (
                 f"--- Resultado {i} ---\n"
                 f"Municipio: {meta.get('nombre')} (INE: {meta.get('cod_ine')}, {meta.get('provincia')}, {meta.get('ccaa')})\n"
                 f"Puntuación de similitud: {res['distance_score']}\n"
-                f"{res['content']}\n"
+                f"{contenido}\n"
             )
             salida.append(bloque)
-            self.ultimos_datos_recuperados.append(res["content"])
+            self.ultimos_datos_recuperados.append(contenido)
 
         return "\n".join(salida)
 
@@ -119,8 +136,9 @@ class SiteWiseAnalyzer:
         if not ficha:
             return f"No se encontró ningún municipio con el código INE '{cod_ine}'."
 
-        self.ultimos_datos_recuperados.append(ficha["content"])
-        return f"--- Ficha Municipal Exacta (INE {cod_ine}) ---\n{ficha['content']}"
+        contenido = f"{ficha['content']}\n{NOTA_SUELO_CARTOGRAFIADO}"
+        self.ultimos_datos_recuperados.append(contenido)
+        return f"--- Ficha Municipal Exacta (INE {cod_ine}) ---\n{contenido}"
 
     def tool_consultar_metodologia(self, query: str) -> str:
         """Consulta la documentación técnica, fuentes y metodologías de SiteWise."""
@@ -136,12 +154,32 @@ class SiteWiseAnalyzer:
 
         return "\n---\n".join(salida)
 
+    def tool_consultar_apetito(self, cod_ine: str, **niveles: int) -> str:
+        """Recupera de la API la evaluación determinista de la tolerancia."""
+        consulta = ConsultarApetitoSchema(cod_ine=cod_ine, **niveles)
+        base = os.environ.get("API_BASE_URL", "http://127.0.0.1:8001").rstrip("/")
+        niveles_validados = consulta.model_dump(exclude={"cod_ine"})
+        parametros = urlencode(niveles_validados)
+        ruta = f"/municipios/{consulta.cod_ine}/apetito?{parametros}"
+        try:
+            if self.consultar_apetito is not None:
+                datos = self.consultar_apetito(consulta.cod_ine, niveles_validados)
+            else:
+                with urlopen(base + ruta, timeout=8) as respuesta:
+                    datos = json.load(respuesta)
+        except (URLError, TimeoutError, ValueError):
+            return "No se pudo consultar la API de apetito. La compatibilidad queda sin verificar."
+        fuente = f"Fuente: API SiteWise {ruta}\n{json.dumps(datos, ensure_ascii=False)}"
+        self.ultimos_datos_recuperados.append(fuente)
+        return fuente
+
     @property
     def available_tools(self):
         return {
             "buscar_municipios_sitewise": self.tool_buscar_municipios,
             "consultar_municipio_ine": self.tool_consultar_municipio_ine,
             "consultar_metodologia_sitewise": self.tool_consultar_metodologia,
+            "consultar_apetito_sitewise": self.tool_consultar_apetito,
         }
 
     @property
@@ -178,6 +216,7 @@ class SiteWiseAnalyzer:
             })
 
         turn = 0
+        opciones = {"reasoning_effort": "low"} if self.model.startswith("openai/gpt-oss-") else {}
         ine_consults = 0
         llm_call_idx = 0
 
@@ -191,6 +230,8 @@ class SiteWiseAnalyzer:
                     tools=self.tools_schema,
                     tool_choice="auto",
                     temperature=0.1,
+                    max_completion_tokens=1000,
+                    **opciones,
                 )
             except Exception as e:  # noqa: BLE001
                 logger.error("Error de comunicación con el modelo de lenguaje: %s", e)
@@ -201,8 +242,7 @@ class SiteWiseAnalyzer:
                     response={"error": str(e)},
                     extra={"turn": turn + 1, "call": llm_call_idx},
                 )
-                docs_unicos = list(dict.fromkeys(self.ultimos_datos_recuperados))
-                return f"Error de comunicación con el modelo de lenguaje: {e}", docs_unicos
+                raise ErrorModeloAnalista(e) from e
 
             response_message = response.choices[0].message
             guardar_traza_prompt(
@@ -236,6 +276,8 @@ class SiteWiseAnalyzer:
                         validated_args = ConsultarMunicipioPorINESchema(**raw_args).model_dump()
                     elif function_name == "consultar_metodologia_sitewise":
                         validated_args = ConsultarMetodologiaSchema(**raw_args).model_dump()
+                    elif function_name == "consultar_apetito_sitewise":
+                        validated_args = ConsultarApetitoSchema(**raw_args).model_dump()
                     else:
                         validated_args = raw_args
 
@@ -293,6 +335,8 @@ class SiteWiseAnalyzer:
                     model=self.model,
                     messages=messages,
                     temperature=0.1,
+                    max_completion_tokens=1000,
+                    **opciones,
                 )
                 final_msg = final_response.choices[0].message
                 guardar_traza_prompt(
@@ -312,7 +356,7 @@ class SiteWiseAnalyzer:
                     response={"error": str(fe)},
                     extra={"turn": "fallback_no_tools", "call": llm_call_idx + 1},
                 )
-                return f"Error de comunicación con el modelo de lenguaje: {fe}", docs_unicos
+                raise ErrorModeloAnalista(fe) from fe
 
         logger.warning("Se alcanzó el límite máximo de %d turnos sin completar la respuesta.", max_turns)
         return (

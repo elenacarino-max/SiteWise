@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import MagicMock
 
 from sitewise.agent.agent_graph import SiteWiseGraphOrchestrator
+from sitewise.agent.analyzer import ErrorModeloAnalista
 from sitewise.agent.schemas import JudgeEvaluation, SiteWiseGraphState
 
 
@@ -107,6 +108,25 @@ class TestSiteWiseGraphOrchestrator(unittest.TestCase):
         self.assertEqual(resultado["revision_count"], 1)
         self.assertIn("Aprobado y contrastado con datos reales", resultado["final_output"])
         self.assertIn("Puntuación de rigor técnico:** 5/5", resultado["final_output"])
+
+    def test_fallo_tecnico_del_supervisor_conserva_la_respuesta(self):
+        self.mock_analyst.ejecutar.return_value = ("Respuesta previa", ["Ficha de prueba"])
+        self.mock_supervisor.supervisar.return_value = JudgeEvaluation(
+            aprobado=False, puntuacion_calidad=1, datos_contrastados=False,
+            analisis_riesgos_adecuado=False, analisis_logistica_adecuado=False,
+            feedback_mejora="Revisión no disponible.", fallo_tecnico=True,
+        )
+        resultado = self.orchestrator.run("Consulta ficticia")
+        self.assertEqual(resultado["agent_response"], "Respuesta previa")
+        self.assertFalse(resultado["is_approved"])
+        self.mock_analyst.ejecutar.assert_called_once()
+
+    def test_fallo_del_analista_no_consume_llamadas_al_supervisor(self):
+        self.mock_analyst.ejecutar.side_effect = ErrorModeloAnalista(RuntimeError("sin conexión"))
+        resultado = self.orchestrator.run("Consulta ficticia")
+        self.assertFalse(resultado["is_approved"])
+        self.assertEqual(resultado["fallo_analista"], "error")
+        self.mock_supervisor.supervisar.assert_not_called()
 
     def test_run_flujo_con_ronda_de_correccion(self):
         """Verifica el ciclo donde se rechaza primero y se aprueba en la segunda ronda."""

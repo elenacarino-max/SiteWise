@@ -7,8 +7,11 @@ no se pisan (el problema que tenía el estado compartido del analista del agente
 from __future__ import annotations
 
 import threading
+from collections import Counter
+from functools import cached_property
 
 from sitewise.db.repositorio import RepositorioCSV, sin_acentos
+from sitewise.scoring.apetito import FiltroApetito, cargar_reglas_apetito
 from sitewise.scoring.calidad import es_aproximado, motivo_no_utilizable
 from sitewise.scoring.motor import MotorPuntuacion
 from sitewise.scoring.normalizacion import Normalizador
@@ -51,6 +54,38 @@ class Servicio:
         # Las reglas no cambian mientras la API está arrancada, así que la caché no se queda vieja.
         self._cache_actividades: dict[str, list[FilaMapa]] = {}
         self._candado_cache = threading.Lock()
+
+    @cached_property
+    def apetito(self) -> FiltroApetito:
+        reglas = cargar_reglas_apetito()
+        valores = self.repo.valores
+        ids = {regla.id_indicador for regla in reglas}
+        filas = valores.loc[valores["id_indicador"].isin(ids)]
+        columnas = ["cod_ine", "id_indicador", "valor", "estado", "nivel_origen"]
+        registros = filas.reindex(columns=columnas)
+        registros = registros.astype(object).where(registros.notna(), None)
+        return FiltroApetito(reglas, registros.itertuples(index=False, name=None))
+
+    def filtrar_apetito(self, filas, niveles, vista):
+        if not niveles or not any(niveles.values()):
+            return filas, None
+        resumen = Counter()
+        salida = []
+        for fila in filas:
+            estado, _ = self.apetito.evaluar(fila.cod_ine, niveles)
+            if fila.cumple_minimos == "no_cumple":
+                grupo = "no_cumple_minimos"
+            elif estado == "fuera_de_tolerancia":
+                grupo = estado
+            elif fila.cumple_minimos == "no_evaluable" or estado == "no_evaluable":
+                grupo = "no_evaluable"
+            else:
+                grupo = estado
+            resumen[grupo] += 1
+            if (vista == "todos" or vista == grupo or
+                vista == "compatibles" and grupo in {"compatible", "compatible_con_cautelas"}):
+                salida.append(fila.model_copy(update={"apetito_estado": estado}))
+        return salida, dict(resumen)
 
     def salud(self) -> Salud:
         info = self.repo.info()
@@ -252,42 +287,49 @@ class Servicio:
         return self.reglas.version, resumen["estado_reglas"] != "aprobadas"
 
     def ranking(
-        self, actividad, ordenar_por, orden, provincia, ccaa, cumple_minimos, limite, desplazamiento
+        self, actividad, ordenar_por, orden, provincia, ccaa, cumple_minimos, limite, desplazamiento,
+        niveles=None, vista="compatibles",
     ) -> RespuestaRanking:
         """Ordena por una sola dimensión. Atractivo: más alto es mejor. Riesgo: más bajo es mejor."""
         filtradas = self._filtrar(actividad, provincia, ccaa, cumple_minimos)
+        filtradas, resumen = self.filtrar_apetito(filtradas, niveles, vista)
         campo = f"{ordenar_por}_nota"
         con_nota = [f for f in filtradas if getattr(f, campo) is not None]
+        sin_nota = [f for f in filtradas if getattr(f, campo) is None]
         signo = -1 if ordenar_por == "atractivo" else 1  # atractivo: de mayor a menor; riesgo: de menor a mayor
         # Empates: desempato por código INE para que el orden sea siempre el mismo.
         con_nota.sort(key=lambda f: (signo * getattr(f, campo), f.cod_ine))
         if orden == "peor_primero":
             con_nota.reverse()
-        pagina = con_nota[desplazamiento : desplazamiento + limite]
+        ordenadas = con_nota + sin_nota if resumen is not None else con_nota
+        pagina = ordenadas[desplazamiento : desplazamiento + limite]
         version, provisionales = self._estado_reglas(actividad)
         return RespuestaRanking(
             actividad=actividad,
             ordenado_por=ordenar_por,
             orden=orden,
-            total=len(con_nota),
-            sin_nota=len(filtradas) - len(con_nota),
+            total=len(ordenadas),
+            sin_nota=len(sin_nota),
             limite=limite,
             desplazamiento=desplazamiento,
             filas=[
                 FilaRanking(**f.model_dump(), posicion=desplazamiento + i + 1)
                 for i, f in enumerate(pagina)
             ],
+            resumen_apetito=resumen,
             version_reglas=version,
             reglas_provisionales=provisionales,
         )
 
-    def mapa(self, actividad, provincia, ccaa, cumple_minimos) -> RespuestaMapa:
+    def mapa(self, actividad, provincia, ccaa, cumple_minimos, niveles=None, vista="compatibles") -> RespuestaMapa:
         filtradas = self._filtrar(actividad, provincia, ccaa, cumple_minimos)
+        filtradas, resumen = self.filtrar_apetito(filtradas, niveles, vista)
         version, provisionales = self._estado_reglas(actividad)
         return RespuestaMapa(
             actividad=actividad,
             total=len(filtradas),
             filas=filtradas,
+            resumen_apetito=resumen,
             version_reglas=version,
             reglas_provisionales=provisionales,
         )

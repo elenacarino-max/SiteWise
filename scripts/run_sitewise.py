@@ -3,6 +3,7 @@ Punto de entrada CLI para ejecutar el flujo completo de SiteWise (RAG + Agente +
 """
 
 import argparse
+import os
 import sys
 
 from sitewise.agent.agent_graph import SiteWiseGraphOrchestrator
@@ -39,8 +40,11 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> int:
-    setup_logging()
     args = parse_args()
+    if not os.environ.get("GROQ_API_KEY", "").strip():
+        print("Falta GROQ_API_KEY. Configúrala en el entorno o en el .env local.", file=sys.stderr)
+        return 1
+    setup_logging()
 
     query = args.query
     if not query:
@@ -57,9 +61,8 @@ def main() -> int:
     try:
         retriever = SiteWiseRetriever(persist_directory=args.persist_dir)
     except RuntimeError as exc:
-        print(f"\n⚠️ Aviso con el índice vectorial: {exc}")
-        print("Continuando sin retriever pre-cargado...")
-        retriever = None
+        print(f"No se pudo abrir el índice vectorial: {exc}", file=sys.stderr)
+        return 1
 
     analyst = SiteWiseAnalyzer(retriever=retriever)
     supervisor = SiteWiseSupervisor()

@@ -1,7 +1,7 @@
 # PostgreSQL como origen de datos (opcional)
 
-La API puede leer los datos de PostgreSQL en vez de los CSV. Es opcional: si no se configura nada,
-sigue leyendo los CSV de `data/processed/sitewise_v03`.
+La API puede leer los datos de PostgreSQL en vez de los CSV. Si no se configura una conexión,
+selecciona los CSV de la última entrega completa habilitada según el [arranque de la API](../../apps/api/README.md).
 
 ## Cómo se usa
 

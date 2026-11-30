@@ -1,8 +1,8 @@
 """Punto de entrada de la API.
 
 Arranque (desde la raíz del repo):
-    python -m uvicorn --app-dir apps/api sitewise_api.main:app --reload
-Documentación interactiva: http://127.0.0.1:8000/docs
+    python -m apps.api.sitewise_api.main
+Documentación interactiva: http://127.0.0.1:8001/docs
 """
 
 from __future__ import annotations
@@ -14,9 +14,12 @@ from fastapi import Depends, FastAPI, Path, Query, Request
 from fastapi.middleware.gzip import GZipMiddleware
 
 from sitewise.db.repositorio import DatosNoDisponibles, RepositorioCSV
+from sitewise.scoring.apetito import BLOQUES, cargar_reglas_apetito, perfiles_apetito
 from sitewise.scoring.modelos import EstadoMinimo
 from sitewise.scoring.reglas import ErrorReglas, cargar_reglas
 
+from .apetito import AVISO_APETITO, ConsultaApetito, respuesta_apetito
+from .asistente import AsistenteWeb, PeticionAsistente, RespuestaAsistente
 from .config import Ajustes
 from .errores import ErrorApi, registrar_manejadores
 from .schemas import (
@@ -69,6 +72,7 @@ def obtener_servicio(request: Request) -> Servicio:
 
 
 ServicioDep = Annotated[Servicio, Depends(obtener_servicio)]
+ApetitoDep = Annotated[ConsultaApetito, Depends()]
 
 MIN_COMPARAR, MAX_COMPARAR = 2, 3
 
@@ -95,6 +99,7 @@ def crear_app(ajustes: Ajustes | None = None) -> FastAPI:
     app.state.ajustes = ajustes or Ajustes.desde_entorno()
     app.state.servicio = None
     app.state.candado = threading.Lock()
+    asistente = AsistenteWeb()
     registrar_manejadores(app)
     # El mapa completo son unos 2 MB de JSON: comprimido baja mucho. Solo comprime respuestas grandes.
     app.add_middleware(GZipMiddleware, minimum_size=1000)
@@ -210,10 +215,26 @@ def crear_app(ajustes: Ajustes | None = None) -> FastAPI:
         if not servicio.existe_actividad(actividad):
             raise ErrorApi(404, "actividad_no_encontrada", f"No hay reglas para la actividad '{actividad}'.")
 
+    @app.get("/apetito/configuracion", tags=["apetito"])
+    def configuracion_apetito():
+        return {
+            "bloques": BLOQUES, "reglas": cargar_reglas_apetito(),
+            "perfiles": perfiles_apetito(), "aviso": AVISO_APETITO,
+        }
+
+    @app.get("/municipios/{cod_ine}/apetito", tags=["apetito"])
+    def apetito_municipio(cod_ine: CodIne, servicio: ServicioDep, apetito: ApetitoDep):
+        return respuesta_apetito(servicio, cod_ine, apetito.niveles())
+
+    @app.post("/asistente", response_model=RespuestaAsistente, tags=["asistente"])
+    def consultar_asistente(peticion: PeticionAsistente, servicio: ServicioDep) -> RespuestaAsistente:
+        return asistente.responder(peticion, servicio)
+
     @app.get("/actividades/{actividad}/ranking", response_model=RespuestaRanking, tags=["actividades"])
     def ranking_actividad(
         actividad: Actividad,
         servicio: ServicioDep,
+        apetito: ApetitoDep,
         ordenar_por: Annotated[Literal["atractivo", "riesgo"], Query(description="Dimensión por la que ordenar")] = "atractivo",
         orden: Annotated[
             Literal["mejor_primero", "peor_primero"],
@@ -230,12 +251,14 @@ def crear_app(ajustes: Ajustes | None = None) -> FastAPI:
         return servicio.ranking(
             actividad, ordenar_por, orden, provincia, ccaa,
             cumple_minimos.value if cumple_minimos else None, limite, desplazamiento,
+            apetito.niveles(), apetito.vista_apetito,
         )
 
     @app.get("/actividades/{actividad}/mapa", response_model=RespuestaMapa, tags=["actividades"])
     def mapa_actividad(
         actividad: Actividad,
         servicio: ServicioDep,
+        apetito: ApetitoDep,
         provincia: str | None = None,
         ccaa: str | None = None,
         cumple_minimos: Annotated[EstadoMinimo | None, Query(description="Filtra por estado de los mínimos")] = None,
@@ -243,10 +266,17 @@ def crear_app(ajustes: Ajustes | None = None) -> FastAPI:
         """Todos los municipios con coordenadas y notas, sin paginar, para pintar el mapa."""
         _exigir_actividad(servicio, actividad)
         return servicio.mapa(
-            actividad, provincia, ccaa, cumple_minimos.value if cumple_minimos else None
+            actividad, provincia, ccaa, cumple_minimos.value if cumple_minimos else None,
+            apetito.niveles(), apetito.vista_apetito,
         )
 
     return app
 
 
 app = crear_app()
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(app, host="127.0.0.1", port=8001)
