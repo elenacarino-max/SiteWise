@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Análisis municipal para comparar ubicaciones empresariales en España"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = ["python-dotenv>=1.2"]
 
 [project.optional-dependencies]
 ml = [
@@ -20,10 +20,12 @@ agent = [
     "pandas>=2.3",
     "pydantic>=2",
     "groq>=1.7",
-    "python-dotenv>=1.2",
     "langgraph",
     "langchain>=1.5",
     "langchain-chroma>=1.1",
+    "langchain-huggingface>=1.2",
+    "langchain-text-splitters>=1.1",
+    "sentence-transformers>=6.3",
     "chromadb>=1.5",
 ]
 api = [
@@ -34,6 +36,7 @@ api = [
     "pydantic>=2",
 ]
 db = [
+    "pandas>=2.3",
     "psycopg[binary]>=3.2",
 ]
 

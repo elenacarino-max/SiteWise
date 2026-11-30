@@ -1,7 +1,7 @@
 """Cargo los CSV del dataset en PostgreSQL.
 
 Uso, desde la raíz del repo (con la base de datos arrancada):
-    python -m sitewise.db.cargador --datos data/processed/sitewise_v03
+    python -m sitewise.db.cargador
 
 Cada carga BORRA y vuelve a crear las tres tablas: el dataset se sustituye entero por versión,
 así que cargar dos veces da el mismo resultado (no duplica filas). Se hace en una sola
@@ -34,9 +34,12 @@ from sitewise.db.perfiles import (
     buscar_cercanos,
     buscar_ficheros,
 )
-from sitewise.db.repositorio import FICHEROS, DatosNoDisponibles, fichero_valores
-
-CANDIDATAS = ("data/processed/sitewise_v03", "data/processed/sidewise_v03")
+from sitewise.db.repositorio import (
+    FICHEROS,
+    DatosNoDisponibles,
+    directorio_csv_desde_entorno,
+    fichero_valores,
+)
 
 
 class ErrorCarga(RuntimeError):
@@ -187,13 +190,12 @@ def cargar_csv(
     }
 
 
-def _directorio_por_defecto() -> str:
-    return next((c for c in CANDIDATAS if Path(c).is_dir()), CANDIDATAS[0])
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description="Carga los CSV del dataset en PostgreSQL.")
-    parser.add_argument("--datos", default=_directorio_por_defecto(), help="carpeta con los tres CSV")
+    parser.add_argument(
+        "--datos", type=Path,
+        help="carpeta con los CSV (por defecto, SITEWISE_DATA_DIR o la entrega activa de la API)",
+    )
     parser.add_argument("--url", default=None, help="dirección de la base (por defecto, SITEWISE_DATABASE_URL o POSTGRES_*)")
     parser.add_argument(
         "--perfiles", default=str(DIRECTORIO_POR_DEFECTO),
@@ -203,11 +205,12 @@ def main() -> None:
     args = parser.parse_args()
 
     try:
-        resumen = cargar_csv(args.datos, args.url or url_desde_entorno(), args.esquema, args.perfiles)
+        directorio = args.datos if args.datos is not None else directorio_csv_desde_entorno()
+        resumen = cargar_csv(directorio, args.url or url_desde_entorno(), args.esquema, args.perfiles)
     except (ErrorCarga, DatosNoDisponibles, ValueError) as exc:
         raise SystemExit(f"Error: {exc}") from exc
 
-    print(f"Cargado en el esquema '{args.esquema}':")
+    print(f"Cargado '{directorio}' en el esquema '{args.esquema}':")
     print(f"  municipios  {resumen['municipios']:>8}")
     print(f"  indicadores {resumen['indicadores']:>8}")
     print(f"  valores     {resumen['valores']:>8}")

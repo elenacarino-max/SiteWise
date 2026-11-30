@@ -8,7 +8,7 @@ from typing import Any
 
 from langgraph.graph import END, START, StateGraph
 
-from sitewise.agent.analyzer import SiteWiseAgentDirect
+from sitewise.agent.analyzer import ErrorModeloAnalista, SiteWiseAgentDirect
 from sitewise.agent.schemas import SiteWiseGraphState
 from sitewise.agent.supervisor import SiteWiseSupervisor
 
@@ -23,10 +23,14 @@ class SiteWiseGraphOrchestrator:
         analyst_agent: SiteWiseAgentDirect | None = None,
         supervisor: SiteWiseSupervisor | None = None,
         max_revisions: int = 2,
+        max_turnos_analista: int = 5,
+        consultas_ine_adicionales: int = 2,
     ):
         self.analyst = analyst_agent or SiteWiseAgentDirect()
         self.supervisor = supervisor or SiteWiseSupervisor()
         self.max_revisions = max_revisions
+        self.max_turnos_analista = max_turnos_analista
+        self.consultas_ine_adicionales = consultas_ine_adicionales
         self.graph = self._build_graph()
 
     def node_analyst(self, state: SiteWiseGraphState) -> dict[str, Any]:
@@ -44,14 +48,20 @@ class SiteWiseGraphOrchestrator:
         else:
             logger.info("Analista iniciando primera prospección para el usuario...")
 
-        response_text, docs = self.analyst.ejecutar(
-            user_prompt=user_query,
-            feedback_history=feedback_history,
-        )
+        try:
+            response_text, docs = self.analyst.ejecutar(
+                user_prompt=user_query,
+                feedback_history=feedback_history,
+                max_turns=self.max_turnos_analista,
+                max_ine_consults=self.consultas_ine_adicionales,
+            )
+        except ErrorModeloAnalista as exc:
+            return {"fallo_analista": exc.codigo, "is_approved": False}
 
         return {
             "agent_response": response_text,
             "context_docs": docs,
+            "fallo_analista": None,
         }
 
     def node_supervisor(self, state: SiteWiseGraphState) -> dict[str, Any]:
@@ -95,9 +105,15 @@ class SiteWiseGraphOrchestrator:
 
     def node_finalizer(self, state: SiteWiseGraphState) -> dict[str, Any]:
         """Nodo de cierre: formatea la respuesta con la acreditación de auditoría del Juez."""
-        dictamen = state.get("judge_evaluation", {})
-        puntuacion = dictamen.get("puntuacion_calidad", 4)
-        aprobado = dictamen.get("aprobado", True)
+        if not state["agent_response"] and state.get("fallo_analista"):
+            aviso = (
+                "Groq alcanzó su límite de uso. Espera un minuto y vuelve a intentarlo."
+                if state["fallo_analista"] == "limite" else "El modelo analista no pudo responder."
+            )
+            return {"final_output": aviso}
+        dictamen = state.get("judge_evaluation") or {}
+        puntuacion = dictamen.get("puntuacion_calidad", 1)
+        aprobado = state.get("is_approved", False)
         revisado = state.get("revision_count", 1)
 
         insignia_estado = "Aprobado y contrastado con datos reales ✅" if aprobado else "Revisado con advertencias ⚠️"
@@ -125,6 +141,8 @@ class SiteWiseGraphOrchestrator:
         is_approved = state.get("is_approved", False)
         revision_count = state.get("revision_count", 0)
 
+        if state.get("fallo_analista") or (state.get("judge_evaluation") or {}).get("fallo_tecnico"):
+            return "finalizar"
         if is_approved:
             logger.info("Recomendación APROBADA por el supervisor. Finalizando...")
             return "finalizar"
@@ -144,7 +162,10 @@ class SiteWiseGraphOrchestrator:
         workflow.add_node("finalizador", self.node_finalizer)
 
         workflow.add_edge(START, "analista")
-        workflow.add_edge("analista", "supervisor")
+        workflow.add_conditional_edges(
+            "analista", lambda state: "finalizar" if state.get("fallo_analista") else "supervisor",
+            {"supervisor": "supervisor", "finalizar": "finalizador"},
+        )
 
         workflow.add_conditional_edges(
             "supervisor",
@@ -169,6 +190,7 @@ class SiteWiseGraphOrchestrator:
             "feedback_history": [],
             "revision_count": 0,
             "is_approved": False,
+            "fallo_analista": None,
             "final_output": "",
         }
 

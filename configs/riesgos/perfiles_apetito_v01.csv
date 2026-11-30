@@ -1,0 +1,9 @@
+id,nombre,hidrico,natural,logistico,digital,socioeconomico
+centro_logistico,Centro logístico,3,2,1,3,3
+industria_papelera,Industria papelera,1,2,3,3,3
+industria_alimentaria,Industria alimentaria,1,2,2,3,3
+centro_datos,Centro de datos,2,1,4,1,4
+planta_fotovoltaica,Planta fotovoltaica,4,2,4,3,4
+automocion,Fábrica de automoción,3,2,1,2,2
+empresa_tecnologica,Empresa tecnológica,3,2,4,1,2
+industria_quimica,Industria química,1,1,2,2,3

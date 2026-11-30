@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { NivelesApetito } from './apetito'
 
 export type Actividad = { actividad: string; estado_reglas: string; version_reglas: string }
 export type ActividadesApi = { actividades: Actividad[]; aviso: string }
@@ -64,6 +65,7 @@ export type ComparacionApi = {
 
 export type FilaMapaApi = {
   cod_ine: string
+  apetito_estado?: string | null
   riesgo_nota: number | null
   riesgo_estado: Nota['estado']
   riesgo_confianza: number
@@ -74,11 +76,35 @@ export type FilaMapaApi = {
 
 export type MapaActividadApi = {
   filas: FilaMapaApi[]
+  resumen_apetito?: Record<string, number> | null
   reglas_provisionales: boolean
   aviso_alcance: string
 }
 
 const baseApi = (import.meta.env.VITE_SITEWISE_API_BASE_URL?.trim() || '/api').replace(/\/+$/, '')
+
+export type RespuestaAsistente = { respuesta: string; aprobada: boolean; revisiones: number; aviso?: string | null }
+
+export async function preguntarAsistente(peticion: {
+  pregunta: string
+  municipio?: string
+  comparados: string[]
+  actividad?: string
+  apetito: NivelesApetito
+}): Promise<RespuestaAsistente> {
+  const respuesta = await fetch(baseApi + '/asistente', {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(peticion),
+    signal: AbortSignal.timeout(200_000),
+  })
+  const datos = await respuesta.json().catch(() => null)
+  if (!respuesta.ok) {
+    throw new Error(typeof datos?.mensaje === 'string' ? datos.mensaje : 'No se pudo consultar al asistente.')
+  }
+  if (typeof datos?.respuesta !== 'string') throw new Error('El asistente devolvió una respuesta inesperada.')
+  return datos
+}
 
 type Resultado<T> =
   | { estado: 'inactivo' | 'cargando' | 'error'; datos?: never }

@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { useApiSitewise } from './useApiSitewise'
 import type { EstadoMinimo, FilaMapaApi } from './useApiSitewise'
 import type { Municipio } from './municipiosEjemplo'
+import { ResumenApetito } from './ApetitoRiesgo'
+import { nombreEstadoApetito } from './apetito'
 
 type Dimension = 'atractivo' | 'riesgo'
 type FilaRanking = FilaMapaApi & Omit<Municipio, 'provincia'> & {
@@ -15,6 +17,7 @@ type RespuestaRanking = {
   filas: FilaRanking[]
   reglas_provisionales: boolean
   aviso_alcance: string
+  resumen_apetito?: Record<string, number> | null
 }
 
 const porPagina = 20
@@ -24,8 +27,9 @@ const requisitos: Record<EstadoMinimo, string> = {
   no_evaluable: 'No evaluable',
 }
 
-export default function RankingActividad({ actividad, onVerFicha, onComparar, estaGuardado, comparacionLlena }: {
+export default function RankingActividad({ actividad, consultaRiesgo, onVerFicha, onComparar, estaGuardado, comparacionLlena }: {
   actividad: string
+  consultaRiesgo: string
   onVerFicha: (municipio: Municipio) => void
   onComparar: (municipio: Municipio) => void
   estaGuardado: (municipio: Municipio) => boolean
@@ -38,6 +42,7 @@ export default function RankingActividad({ actividad, onVerFicha, onComparar, es
     limite: String(porPagina),
     desplazamiento: String(pagina * porPagina),
   })
+  for (const [clave, valor] of new URLSearchParams(consultaRiesgo)) params.set(clave, valor)
   const resultado = useApiSitewise<RespuestaRanking>(`/actividades/${encodeURIComponent(actividad)}/ranking?${params}`)
   const ranking = resultado.datos
   const nombreDimension = dimension === 'atractivo' ? 'Atractivo relativo' : 'Riesgo relativo'
@@ -56,11 +61,12 @@ export default function RankingActividad({ actividad, onVerFicha, onComparar, es
       </div>
       {resultado.estado === 'error' && <p role="alert">No se pudo cargar el ranking de esta actividad.</p>}
       {ranking?.reglas_provisionales && <p className="aviso-reglas">Evaluación orientativa · Reglas provisionales</p>}
+      <ResumenApetito resumen={ranking?.resumen_apetito} />
       <p role="status" className="nota-actividad">
         {resultado.estado === 'cargando' && 'Cargando ranking…'}
         {ranking && (ranking.total > 0
-          ? `Municipios ${pagina * porPagina + 1}–${pagina * porPagina + ranking.filas.length} de ${ranking.total.toLocaleString('es-ES')} con nota.`
-          : 'No hay municipios con nota en esta dimensión.')}
+          ? `Municipios ${pagina * porPagina + 1}–${pagina * porPagina + ranking.filas.length} de ${ranking.total.toLocaleString('es-ES')}${consultaRiesgo ? '.' : ' con nota.'}`
+          : consultaRiesgo ? 'No hay municipios en este grupo.' : 'No hay municipios con nota en esta dimensión.')}
         {ranking && ranking.sin_nota > 0 && ` Sin nota: ${ranking.sin_nota.toLocaleString('es-ES')}.`}
       </p>
       {ranking && ranking.filas.length > 0 && (
@@ -72,6 +78,7 @@ export default function RankingActividad({ actividad, onVerFicha, onComparar, es
                 <th scope="col">Municipio</th>
                 <th scope="col" aria-sort={dimension === 'riesgo' ? 'ascending' : 'descending'}>{nombreDimension}</th>
                 <th scope="col">Requisitos mínimos</th>
+                {consultaRiesgo && <th scope="col">Apetito de riesgo</th>}
                 <th scope="col">Acciones</th>
               </tr>
             </thead>
@@ -94,6 +101,7 @@ export default function RankingActividad({ actividad, onVerFicha, onComparar, es
                       )}
                     </td>
                     <td>{requisitos[fila.cumple_minimos]}</td>
+                    {consultaRiesgo && <td>{fila.apetito_estado && nombreEstadoApetito(fila.apetito_estado)}</td>}
                     <td><div className="acciones-municipio">
                       <button type="button" aria-label={`Ver ficha de ${fila.nombre}`} onClick={() => onVerFicha(municipio)}>Ver ficha</button>
                       <button type="button" aria-label={`${guardado ? 'En la comparación' : 'Añadir a comparar'}: ${fila.nombre}`}
