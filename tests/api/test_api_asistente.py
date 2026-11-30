@@ -52,7 +52,7 @@ def test_cuota_global_diaria_persiste_y_reinicia_en_utc(cuota_asistente, monkeyp
     from sitewise_api.errores import ErrorApi
 
     for instante in [86400, 86461]:
-        monkeypatch.setattr(acceso.time, "time", lambda: instante)
+        monkeypatch.setattr(acceso.time, "time", lambda instante=instante: instante)
         acceso.consumir_cuota()
     monkeypatch.setattr(acceso.time, "time", lambda: 86525)
     with pytest.raises(ErrorApi) as exc:

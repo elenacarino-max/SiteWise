@@ -9,7 +9,6 @@ from pathlib import Path
 from sitewise.db.perfiles import DIRECTORIO_POR_DEFECTO as PERFILES_POR_DEFECTO
 from sitewise.db.repositorio import directorio_csv_desde_entorno
 
-
 # Las reglas por actividad (pesos y mínimos) las aprueba el equipo; yo solo leo el fichero.
 REGLAS_POR_DEFECTO = Path("configs/actividades/reglas_actividad.csv")
 

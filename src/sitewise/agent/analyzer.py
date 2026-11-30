@@ -6,7 +6,8 @@ y evaluación de riesgos de SiteWise con Groq, RAG y soporte para feedback del s
 import json
 import logging
 import os
-from typing import TYPE_CHECKING, Any, Callable
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any
 from urllib.error import URLError
 from urllib.parse import urlencode
 from urllib.request import urlopen
@@ -233,7 +234,7 @@ class SiteWiseAnalyzer:
                     max_completion_tokens=1000,
                     **opciones,
                 )
-            except Exception as e:  # noqa: BLE001
+            except Exception as e:
                 logger.error("Error de comunicación con el modelo de lenguaje: %s", e)
                 guardar_traza_prompt(
                     componente="analyzer",
@@ -347,7 +348,7 @@ class SiteWiseAnalyzer:
                     extra={"turn": "fallback_no_tools", "call": llm_call_idx + 1},
                 )
                 return final_msg.content or "", docs_unicos
-            except Exception as fe:  # noqa: BLE001
+            except Exception as fe:
                 logger.error("Error en llamada de cierre sin herramientas: %s", fe)
                 guardar_traza_prompt(
                     componente="analyzer",
