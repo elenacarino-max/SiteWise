@@ -1,12 +1,19 @@
-# Diccionario de datos · SiteWise v0.3
+# Diccionario de datos · SiteWise
 
-Última actualización del dataset: **14 de noviembre de 2026**.
+## Versiones de los datos
+
+| Versión | Indicadores | Uso | Dónde se describe |
+|---|---|---|---|
+| **v04 candidata** | 43 (los 36 de la v03 y 7 de riesgos naturales) | Versión de la demo y del modelo de perfiles. Generada el 26 de noviembre de 2026; el 30 de noviembre se volvieron a ejecutar los notebooks. La API pasa a leerla | [Sección 8](#8-dataset-v04-candidata-43-indicadores) y, para los campos comunes, las secciones 1 a 7 |
+| v03 | 36 | Dataset oficial anterior. Generada el 14 de noviembre de 2026; el 27 de noviembre se corrigieron las distancias logísticas de cuatro municipios (PR #61) y el 30 de noviembre se volvieron a ejecutar los notebooks | Secciones 1 a 7 |
+
+Las secciones 1 a 7 describen los ficheros, los campos, los estados y las reglas, que son los mismos en las dos versiones. Las cifras de las tablas de indicadores de esas secciones corresponden a la v03.
 
 ## Alcance
 
-El dataset contiene **8.132 municipios**, **36 indicadores** y **292.752 observaciones**. La clave municipal es `cod_ine`, siempre tratada como texto de cinco caracteres para conservar ceros iniciales.
+La v04 candidata contiene **8.132 municipios**, **43 indicadores** y **349.676 observaciones**. La v03 contiene los mismos municipios, **36 indicadores** y **292.752 observaciones**. La clave municipal es `cod_ine`, siempre tratada como texto de cinco caracteres para conservar ceros iniciales.
 
-Los ficheros principales se encuentran en `data/processed/sitewise_v03/`:
+Los ficheros principales de la v03 se encuentran en `data/processed/sitewise_v03/`. La v04 candidata (`data/processed/sitewise_v04_candidata/`) tiene `municipios.csv`, `indicadores.csv`, `valores.csv` y `dataset_municipal.csv`, pero todavía no los ficheros `_app`:
 
 | Fichero | Granularidad | Clave | Contenido |
 |---|---|---|---|
@@ -271,3 +278,51 @@ Para abrir la interfaz: `python -m mlflow ui --backend-store-uri sqlite:///mlrun
 ### 7.6 Historia (v01)
 
 El primer modelo (v01: 7 variables, PCA, K=5, DBSCAN y tasa de paro derivada) se sustituyó tras la revisión técnica. Sus notebooks están en el historial de Git (commit `bc30250`). Los ficheros `dataset_municipal_tasa_paro.csv`, `clusters_*_v01.csv` y `perfiles_kmeans_v01.csv` que pudieran quedar en `data/processed/sitewise_ml/` ya no los usa ningún notebook y se pueden borrar.
+
+## 8. Dataset v04 candidata (43 indicadores)
+
+La v04 candidata amplía la v03 con **7 indicadores de riesgos naturales** (incendios e inundaciones). Está en `data/processed/sitewise_v04_candidata/` y tiene 8.132 municipios, 43 indicadores y 349.676 observaciones (8.132 × 43). Los 36 indicadores de la v03 se mantienen; las tablas y los campos de las secciones 1 a 6 se aplican igual (`municipios.csv`, `indicadores.csv`, `valores.csv` y `dataset_municipal.csv`). Es el dataset del que sale el modelo de perfiles (sección 7).
+
+Reglas propias de la v04:
+
+- JRC y MITECO se mantienen separados: no se combinan en un solo indicador.
+- Los valores NoData no se imputan. Quedan como `pendiente`, nunca como cero.
+- No es apta para evaluar parcelas: la valoración es municipal.
+- El paro por 100 habitantes observado es un auxiliar experimental y no forma parte del catálogo.
+
+### 8.1 Indicadores añadidos
+
+Todos son de tipo riesgo y de sentido "menor es mejor". La cobertura se expresa como municipios con valor utilizable sobre 8.132.
+
+| `id_indicador` | Definición | Unidad | Fuente | Periodo | Cobertura |
+|---|---|---|---|---|---:|
+| `incendios_ge1ha_registrados_2002_2021_n` | Incendios registrados de 1 ha o más, por municipio de origen | incendios | Civio / EGIF | 2002–2021 | 5.984 |
+| `incendios_ge1ha_100km2_anio` | Incendios registrados de 1 ha o más por 100 km² y año | incendios/100 km²/año | Civio / EGIF | 2002–2021 | 5.984 |
+| `superficie_incendios_origen_2002_2021_ha` | Superficie quemada de los incendios originados en el municipio | ha | Civio / EGIF | 2002–2021 | 5.984 |
+| `jrc_t10_area_positiva_pct` | Superficie municipal con profundidad de inundación positiva, escenario T10 | % | JRC / Copernicus | Escenario T10; copia aportada en 2026 | 4.975 |
+| `jrc_t100_area_positiva_pct` | Superficie municipal con profundidad de inundación positiva, escenario T100 | % | JRC / Copernicus | Escenario T100; copia aportada en 2026 | 5.004 |
+| `jrc_t100_profundidad_positiva_media_m` | Profundidad media de los píxeles con profundidad positiva, escenario T100 | m | JRC / Copernicus | Escenario T100; copia aportada en 2026 | 5.004 |
+| `miteco_t100_area_pct` | Superficie municipal intersectada por zonas inundables, escenario T100 | % | MITECO / SNCZI | T100; PB 2026-07-27 y Canarias 2023-12-18 (según los nombres de archivo) | 4.086 |
+
+Fuentes: [Civio, todos los incendios forestales](https://datos.civio.es/dataset/todos-los-incendios-forestales/), [JRC](https://doi.org/10.2905/JRC.WPE5YRR) y [MITECO, zonas inundables](https://www.miteco.gob.es/es/cartografia-y-sig/ide/descargas/agua/zi-lamina.html).
+
+### 8.2 Cómo interpretarlos
+
+La cobertura es menor que la de los indicadores de la v03: de 4.086 a 5.984 municipios con valor, frente a los 8.132 de la maestra. Un municipio sin valor **no es un municipio sin riesgo**.
+
+| Grupo | Estado de los valores | Qué tener en cuenta |
+|---|---|---|
+| Incendios (3) | `real` | Sin registro no equivale a cero y queda ausente. No incluye conatos. Mide la frecuencia histórica de origen, no la probabilidad futura. La superficie quemada es la de los incendios que empiezan en el municipio, no la que arde dentro de él, y puede superar su superficie. |
+| JRC (3) | `aproximado_modelo` | Es un modelo que cubre cuencas de más de 150 km². NoData no es cero. La huella positiva no es cobertura completa y no es cartografía oficial. La profundidad media solo cuenta píxeles positivos: no es la profundidad media del municipio. Conviene revisar anomalías y masas de agua permanentes. |
+| MITECO (1) | `aproximado` | No todos los cauces están cartografiados. Que no haya intersección no implica ausencia de peligro. |
+
+Los estados `real`, `aproximado`, `aproximado_modelo` y `pendiente` están definidos en la sección 3.
+
+### 8.3 Ficheros de la carpeta
+
+| Fichero | Contenido |
+|---|---|
+| `municipios.csv`, `indicadores.csv`, `valores.csv`, `dataset_municipal.csv` | Los mismos cuatro ficheros de la v03, con los 43 indicadores. |
+| `matriz_*.csv` (cinco) | Una matriz por dimensión temática candidata: logística e industria, condicionantes hídricos, riesgos naturales, socioeconómico, y recursos y servicios. |
+| `agrupacion_variables.csv`, `cobertura_matrices_candidatas.csv`, `evaluacion_necesidad_proxy.csv` | Agrupación de los 43 indicadores, cobertura de cada matriz y necesidad de proxy. Conviene consultarlos antes de experimentar. |
+| `trazabilidad_riesgos_01A.csv`, `inventario_fuentes_01A.csv`, `discrepancias_jrc_miteco.csv` | Trazabilidad e inventario de fuentes de los riesgos naturales, y diferencias entre JRC y MITECO. |
