@@ -108,7 +108,20 @@ class FiltroApetito:
                 "estado": estado, "motivo": motivo,
             })
         estados = {detalle["estado"] for detalle in detalles}
-        for estado in ("fuera_de_tolerancia", "no_evaluable", "compatible_con_cautelas"):
+        for estado in ("no_evaluable", "fuera_de_tolerancia", "compatible_con_cautelas"):
             if estado in estados:
                 return estado, detalles
         return "compatible", detalles
+
+    def cobertura(self, bloque: str, codigos: set[str]) -> dict:
+        """Cuenta los municipios con datos utilizables para todos los indicadores del bloque."""
+        conjuntos = {
+            regla.id_indicador: codigos.intersection(self.datos[regla.id_indicador])
+            for regla in self.reglas if regla.bloque == bloque
+        }
+        comunes = codigos.intersection(*conjuntos.values()) if conjuntos else set()
+        return {
+            "municipios": len(codigos),
+            "con_datos_completos": len(comunes),
+            "por_indicador": {indicador: len(disponibles) for indicador, disponibles in conjuntos.items()},
+        }

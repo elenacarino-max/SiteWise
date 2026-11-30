@@ -222,6 +222,10 @@ def crear_app(ajustes: Ajustes | None = None) -> FastAPI:
             "perfiles": perfiles_apetito(), "aviso": AVISO_APETITO,
         }
 
+    @app.get("/apetito/cobertura/natural", tags=["apetito"])
+    def cobertura_apetito_natural(servicio: ServicioDep):
+        return servicio.apetito.cobertura("natural", set(servicio.repo.municipios.index))
+
     @app.get("/municipios/{cod_ine}/apetito", tags=["apetito"])
     def apetito_municipio(cod_ine: CodIne, servicio: ServicioDep, apetito: ApetitoDep):
         return respuesta_apetito(servicio, cod_ine, apetito.niveles())
@@ -251,7 +255,7 @@ def crear_app(ajustes: Ajustes | None = None) -> FastAPI:
         return servicio.ranking(
             actividad, ordenar_por, orden, provincia, ccaa,
             cumple_minimos.value if cumple_minimos else None, limite, desplazamiento,
-            apetito.niveles(), apetito.vista_apetito,
+            apetito.niveles_para_vista(), apetito.vista_apetito,
         )
 
     @app.get("/actividades/{actividad}/mapa", response_model=RespuestaMapa, tags=["actividades"])
@@ -267,7 +271,7 @@ def crear_app(ajustes: Ajustes | None = None) -> FastAPI:
         _exigir_actividad(servicio, actividad)
         return servicio.mapa(
             actividad, provincia, ccaa, cumple_minimos.value if cumple_minimos else None,
-            apetito.niveles(), apetito.vista_apetito,
+            apetito.niveles_para_vista(), apetito.vista_apetito,
         )
 
     return app

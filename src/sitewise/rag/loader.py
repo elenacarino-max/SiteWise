@@ -21,9 +21,9 @@ RIESGOS_NATURALES = (
     ("jrc_t100_area_positiva_pct", "JRC superficie inundable T100", "%"),
     ("jrc_t100_profundidad_positiva_media_m", "JRC profundidad media en superficie inundable T100", " m"),
     ("miteco_t100_area_pct", "MITECO superficie inundable T100", "%"),
-    ("incendios_ge1ha_registrados_2002_2021_n", "Incendios registrados de al menos 1 ha (2002–2021)", ""),
-    ("incendios_ge1ha_100km2_anio", "Frecuencia histórica de incendios de al menos 1 ha", " incendios/100 km²/año"),
-    ("superficie_incendios_origen_2002_2021_ha", "Superficie de incendios por municipio de origen (2002–2021)", " ha"),
+    ("incendios_ge1ha_registrados_2002_2021_n", "Civio 2002–2021, incendios de al menos 1 ha", ""),
+    ("incendios_ge1ha_100km2_anio", "Civio 2002–2021, frecuencia de incendios de al menos 1 ha", " incendios/100 km²/año"),
+    ("superficie_incendios_origen_2002_2021_ha", "Civio 2002–2021, superficie de incendios por municipio de origen", " ha"),
 )
 
 
@@ -230,8 +230,10 @@ class SiteWiseLoader:
             f"y cobertura móvil 5G del {self._fmt(c_5g, '%')}. Calidad de red eléctrica provincial (2021): TIEPI de {self._fmt(tiepi, ' horas', 2)} y NIEPI de {self._fmt(niepi, '', 2)}.\n"
             f"5. RIESGOS AMBIENTALES E HÍDRICOS: Situación de {nivel_riesgo_hidrico} ({self._fmt(estres, '%')}) y agotamiento hídrico del {self._fmt(agotamiento, '%')}. "
             f"Aguas subterráneas en mal estado: {self._fmt(sub_cuant, '%')} cuantitativo{nota_estimacion} y {self._fmt(sub_quim, '%')} químico. "
-            f"Histórico de riesgos: {self._fmt(incendios_n, ' siniestros forestales', 0)} (2006-2015, {self._fmt(ha_quemadas, ' ha')} afectadas) "
-            f"y {self._fmt(eventos_cnih, ' eventos extremos CNIH', 0)} (2000-2023, último en {self._fmt(ultimo_cnih, '', 0)}).\n"
+            f"Serie EGIF 2006–2015: {self._fmt(incendios_n, ' siniestros forestales', 0)} "
+            f"y {self._fmt(ha_quemadas, ' ha')} afectadas. EGIF y Civio usan periodos y criterios distintos. "
+            f"Serie CNIH 2000–2023: {self._fmt(eventos_cnih, ' eventos extremos', 0)} "
+            f"(último en {self._fmt(ultimo_cnih, '', 0)}).\n"
             f"6. POTENCIAL ENERGÉTICO RENOVABLE: Irradiación solar GHI de {self._fmt(ghi, ' kWh/m²/año', 0)} y velocidad media del viento a 100m de {self._fmt(viento, ' m/s', 2)}."
             f"{nota_perfil}"
         )
@@ -289,7 +291,7 @@ class SiteWiseLoader:
         if not os.path.exists(docs_dir):
             return documents
 
-        carpetas_excluidas = {"planning", ".git", "__pycache__"}
+        carpetas_excluidas = {"archivo", "planning", ".git", "__pycache__"}
         archivos_excluidos = {"plan_equipo.md", "README-HELEN.md"}
 
         for root, _, files in os.walk(docs_dir):

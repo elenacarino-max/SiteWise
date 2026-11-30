@@ -20,6 +20,8 @@ def test_rag_carga_la_entrega_v04_y_conserva_la_calidad(tmp_path, monkeypatch):
         "estado__jrc_t100_area_positiva_pct": "aproximado",
         "miteco_t100_area_pct": 0,
         "estado__miteco_t100_area_pct": "pendiente",
+        "siniestros_forestales_2006_2015_n": 5,
+        "incendios_ge1ha_registrados_2002_2021_n": 3,
     }]).to_csv(entrega / "dataset_municipal.csv", index=False)
 
     ficha, = SiteWiseLoader().load_csv_municipalities()
@@ -27,6 +29,8 @@ def test_rag_carga_la_entrega_v04_y_conserva_la_calidad(tmp_path, monkeypatch):
     assert ficha["metadata"]["source"].endswith("sitewise_v04_candidata/dataset_municipal.csv")
     assert "JRC superficie inundable T100: 2.500% (aproximado)" in ficha["content"]
     assert "MITECO superficie inundable T100: dato no disponible" in ficha["content"]
+    assert "Serie EGIF 2006–2015: 5 siniestros forestales" in ficha["content"]
+    assert "Civio 2002–2021, incendios de al menos 1 ha: 3" in ficha["content"]
 
 
 def test_rag_usa_el_extracto_app_de_la_entrega_explicita(tmp_path, monkeypatch):
@@ -62,3 +66,15 @@ def test_rag_cruza_perfiles_por_ine_y_conserva_municipios_sin_asignar(tmp_path, 
     assert ficha["metadata"]["perfil_atipico"] is True
     assert "Descripción de grupo" in ficha["content"]
     assert sin_perfil["metadata"]["cluster"] == "Pendiente de asignar"
+
+
+def test_rag_excluye_documentos_de_archivo(tmp_path):
+    docs = tmp_path / "docs"
+    archivo = docs / "archivo" / "historico"
+    archivo.mkdir(parents=True)
+    contenido = "Documento técnico de prueba con texto suficiente para ser indexado."
+    (docs / "metodologia.md").write_text(contenido, encoding="utf-8")
+    (archivo / "antiguo.md").write_text(contenido, encoding="utf-8")
+
+    documento, = SiteWiseLoader().load_markdown_docs(str(docs))
+    assert documento["metadata"]["document_name"] == "metodologia.md"

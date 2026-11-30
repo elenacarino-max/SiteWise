@@ -2,6 +2,8 @@
 
 Preparación documental, fragmentación, indexación y recuperación con fuentes. Responsable: Persona 3; apoyo: Persona 2.
 
+El cargador de documentación omite `docs/archivo/` y sus subcarpetas.
+
 El cargador sigue la misma selección de entrega CSV que la API en modo CSV, incluido
 `SITEWISE_DATA_DIR`. Usa el extracto municipal de esa carpeta (`dataset_municipal.csv`
 o `dataset_municipal_app.csv` si la API usa `valores_app.csv`). En v04 incorpora los

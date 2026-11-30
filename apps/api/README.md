@@ -35,6 +35,7 @@ Sin datos, `/health` responde
 | `GET /municipios/{cod_ine}/similares` | Municipios con el mismo perfil, del más cercano al más lejano (`provincia`, `ccaa`, `limite`, `desplazamiento`) |
 | `GET /actividades` | Actividades con reglas cargadas y si están aprobadas o son provisionales |
 | `GET /apetito/configuracion` | Bloques, umbrales provisionales y perfiles orientativos |
+| `GET /apetito/cobertura/natural` | Municipios con datos utilizables para cada indicador natural y para ambos |
 | `POST /asistente` | Pregunta al agente con contexto de la selección actual y devuelve la respuesta y su estado de revisión |
 | `GET /municipios/{cod_ine}/apetito` | Estado y motivos por indicador para los niveles solicitados |
 | `GET /municipios/{cod_ine}/evaluacion/{actividad}` | Riesgo y atractivo (separados), requisitos mínimos y cómo se ha calculado cada nota |
@@ -60,6 +61,9 @@ monta esa ruta en un volumen persistente. Varios procesos en el mismo servidor p
 archivo. Si se despliega en varios servidores, usa un almacén de cuotas compartido antes de escalar.
 Cada consulta admite hasta dos rondas con el supervisor y hasta ocho llamadas al proveedor, sin
 reintentos automáticos.
+El supervisor usa por defecto en la plantilla `openai/gpt-oss-20b`. Se separó del analista
+`openai/gpt-oss-120b` tras observar saturación de la cuota de tokens por minuto. Ambos modelos
+son configurables en el entorno.
 
 Para aplicar a la entrega activa las estimaciones del notebook 08, ejecuta desde la raíz
 `python -m scripts.preparar_agua_app` y reinicia la API. El script genera `valores_app.csv` y
@@ -70,10 +74,13 @@ El filtro de apetito se activa en mapa y ranking pasando niveles del 1 al 5 en
 Por ejemplo, `?hidrico=3&digital=2` devuelve candidatos que cumplen los mínimos de la actividad y
 resultan compatibles, incluidas las cautelas por datos aproximados. `vista_apetito` permite consultar
 por separado `no_evaluable`, `fuera_de_tolerancia`, `no_cumple_minimos` o `todos`.
+Estas vistas requieren al menos un nivel activo. Si se piden con todos los niveles a 0, la API devuelve 422.
 Con el filtro activo, el ranking incluye al final los municipios de la vista seleccionada que carecen de nota.
 
 Los cortes P20 a P80 se calculan sobre datos utilizables de todo el dataset activo antes de aplicar
-filtros territoriales. Un indicador ausente deja el bloque sin evaluar cuando se exige un umbral.
+filtros territoriales. Si falta un indicador exigido, el apetito queda sin evaluar aunque otro
+indicador rebase su umbral. La interfaz muestra la cobertura conjunta de JRC T100 y Civio antes de
+aplicar los mínimos o los filtros de actividad.
 En el nivel 5 se conserva la advertencia sobre cobertura o aproximación sin excluir por ese indicador.
 Los umbrales y perfiles v01 están pendientes de validación del equipo.
 

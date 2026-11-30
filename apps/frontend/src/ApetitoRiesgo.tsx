@@ -20,6 +20,8 @@ type Configuracion = {
   }[]
 }
 
+type Cobertura = { municipios: number; con_datos_completos: number }
+
 export function ConfiguracionApetito({ id, niveles, vista, onNiveles, onVista }: {
   id: string
   niveles: NivelesApetito
@@ -30,7 +32,12 @@ export function ConfiguracionApetito({ id, niveles, vista, onNiveles, onVista }:
   const [abierto, setAbierto] = useState(false)
   const [copia, setCopia] = useState('')
   const { datos, estado } = useApiSitewise<Configuracion>(abierto ? '/apetito/configuracion' : null)
+  const { datos: cobertura } = useApiSitewise<Cobertura>(abierto ? '/apetito/cobertura/natural' : null)
   const perfil = datos?.perfiles.find((p) => bloques.every((b) => p.niveles[b] === niveles[b]))
+  const hayNiveles = bloques.some((bloque) => (niveles[bloque] ?? 0) > 0)
+  const coberturaNatural = cobertura && cobertura.municipios > 0
+    ? `${cobertura.con_datos_completos.toLocaleString('es-ES')} de ${cobertura.municipios.toLocaleString('es-ES')} municipios (${(cobertura.con_datos_completos / cobertura.municipios).toLocaleString('es-ES', { style: 'percent', maximumFractionDigits: 1 })}) tienen datos para ambos indicadores.`
+    : null
 
   return (
     <details className="panel-actividad" onToggle={(e) => setAbierto(e.currentTarget.open)}>
@@ -61,6 +68,13 @@ export function ConfiguracionApetito({ id, niveles, vista, onNiveles, onVista }:
                 }}>
                   {nivelesNombre.map((nombre, i) => <option key={nombre} value={i}>{nombre}</option>)}
                 </select>
+                {bloque === 'natural' && (
+                  <p className="nota-actividad" role="status">
+                    {coberturaNatural && <>{coberturaNatural}{' '}</>}
+                    Los niveles 1 a 4 requieren datos de inundación JRC T100 e incendios de Civio.
+                    Si falta alguno, el bloque queda sin evaluar.
+                  </p>
+                )}
                 {nivel > 0 && <ul className="nota-actividad">
                   {datos.reglas.filter((r) => r.bloque === bloque).map((r) => (
                     <li key={r.id_indicador}>{r.nombre}{' '}
@@ -74,7 +88,8 @@ export function ConfiguracionApetito({ id, niveles, vista, onNiveles, onVista }:
             )
           })}
           <label htmlFor={id + '-vista'}>Municipios que se muestran</label>
-          <select id={id + '-vista'} value={vista} onChange={(e) => onVista(e.target.value as VistaApetito)}>
+          <select id={id + '-vista'} value={hayNiveles ? vista : 'compatibles'} disabled={!hayNiveles}
+            onChange={(e) => onVista(e.target.value as VistaApetito)}>
             <option value="compatibles">Compatibles que cumplen mínimos</option>
             <option value="no_evaluable">No evaluables</option>
             <option value="fuera_de_tolerancia">Fuera de tolerancia</option>
@@ -87,7 +102,7 @@ export function ConfiguracionApetito({ id, niveles, vista, onNiveles, onVista }:
             </button>
             <button type="button" onClick={async () => {
               try {
-                await navigator.clipboard.writeText(JSON.stringify({ niveles, vista }))
+                await navigator.clipboard.writeText(JSON.stringify({ niveles, vista: hayNiveles ? vista : 'compatibles' }))
                 setCopia('Configuración copiada.')
               } catch {
                 setCopia('No se pudo copiar la configuración.')

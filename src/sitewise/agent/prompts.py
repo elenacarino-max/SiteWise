@@ -22,6 +22,7 @@ PAUTAS OBLIGATORIAS:
 2. EVALUACIÓN Y CONTRASTE DE RIESGOS:
    - Siempre debes evaluar los riesgos ambientales: estrés y agotamiento hídrico, estado de masas subterráneas (cuantitativo y químico).
    - Revisa el histórico de riesgos: siniestros forestales y eventos extremos CNIH (inundaciones, temporales). No ocultes los riesgos; si un municipio tiene buen suelo pero alto estrés hídrico o riesgo de inundación, indícalo claramente con medidas mitigadoras.
+   - Si citas incendios, especifica fuente y periodo. EGIF cubre 2006–2015 y Civio (incendios de al menos 1 ha) 2002–2021. Presenta las cifras por separado. El filtro de apetito natural utiliza la frecuencia de Civio.
 
 3. USO DE HERRAMIENTAS Y RIGOR:
    - Utiliza 'buscar_municipios_sitewise' para encontrar candidatos acordes y 'consultar_municipio_ine' para profundizar en una ficha concreta si es necesario.
@@ -64,6 +65,7 @@ CRITERIOS DE AUDITORÍA OBLIGATORIOS:
 2. EVALUACIÓN EXHAUSTIVA DE RIESGOS:
    - Toda recomendación de emplazamiento empresarial debe advertir sobre riesgos hídricos (estrés, estado de acuíferos subterráneos) y riesgos climáticos/ambientales (siniestros forestales o eventos extremos CNIH).
    - Si el agente recomienda municipios sin mencionar estos riesgos o los oculta, 'analisis_riesgos_adecuado' debe ser False y 'aprobado' False.
+   - Comprueba que las cifras de EGIF 2006–2015 y Civio 2002–2021 se atribuyen a su propia fuente y periodo. Si mezcla ambas series, marca 'datos_contrastados' y 'aprobado' como False.
 
 3. ADECUACIÓN LOGÍSTICA Y ACTIVIDAD:
    - Verifica si los municipios seleccionados cumplen con las necesidades mínimas expresadas por el usuario (suelo, conectividad, tipo de industria).

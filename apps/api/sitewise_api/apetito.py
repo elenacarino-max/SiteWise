@@ -30,6 +30,15 @@ class ConsultaApetito(BaseModel):
     def niveles(self) -> dict[str, int]:
         return self.model_dump(include=set(BLOQUES))
 
+    def niveles_para_vista(self) -> dict[str, int]:
+        niveles = self.niveles()
+        if self.vista_apetito != "compatibles" and not any(niveles.values()):
+            raise ErrorApi(
+                422, "vista_apetito_sin_niveles",
+                "Activa al menos un nivel de apetito para consultar esa vista.",
+            )
+        return niveles
+
 
 def respuesta_apetito(servicio: "Servicio", cod_ine: str, niveles: dict[str, int]) -> dict:
     if servicio.municipio(cod_ine) is None:
