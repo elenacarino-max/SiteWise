@@ -62,29 +62,40 @@ PERFILES: dict[int, dict[str, str]] = {
 
 
 # v02: perfil = logística + hídrica + conectividad, K-Means con K=4 sobre tres índices 0-100
-# (ver notebooks/07_perfiles_municipios.ipynb). Los nombres son PROVISIONALES: los cierra Gema.
+# (ver notebooks/07_perfiles_municipios.ipynb). Nombres cerrados por Gema (producto).
 PERFILES_V02: dict[int, dict[str, str]] = {
     0: {
-        "nombre": "Buena logística y buena conectividad",
+        "nombre": "Mayor acceso logístico y mayor cobertura digital",
         "descripcion": (
-            "Municipios con buena logística (suelo industrial, autovía y terminal cercanos), "
-            "buena conectividad digital y presión hídrica moderada."
+            "Municipios con mayor acceso logístico (suelo industrial cartografiado, autovía y "
+            "terminal de transporte de mercancías cercanos) y mayor cobertura digital (fibra y 5G). "
+            "La presión hídrica es moderada. «Mayor» describe la tendencia del grupo, no a cada "
+            "municipio."
         ),
     },
     1: {
-        "nombre": "Logística media-buena con mucha presión hídrica",
+        "nombre": "Mayor presión hídrica",
         "descripcion": (
-            "Municipios con logística media-buena y buena conectividad, pero con estrés hídrico "
-            "alto y acuíferos en mal estado."
+            "Municipios con la mayor presión hídrica: estrés hídrico alto y acuíferos en mal "
+            "estado. Su acceso logístico es medio-bueno y su cobertura digital, alta. «Mayor» "
+            "describe la tendencia del grupo, no a cada municipio."
         ),
     },
     2: {
-        "nombre": "Logística baja y mal conectados",
-        "descripcion": "Municipios con poca logística y conectividad digital baja: zonas aisladas.",
+        "nombre": "Menor acceso logístico y menor cobertura digital",
+        "descripcion": (
+            "Municipios con menor acceso logístico (menos suelo industrial, autovía y terminal de "
+            "transporte de mercancías más lejos) y menor cobertura digital (fibra y 5G): zonas más "
+            "aisladas. «Menor» describe la tendencia del grupo, no a cada municipio."
+        ),
     },
     3: {
-        "nombre": "Logística baja pero bien conectados",
-        "descripcion": "Municipios con poca logística pero buena conectividad digital (fibra y 5G).",
+        "nombre": "Menor acceso logístico y mayor cobertura digital",
+        "descripcion": (
+            "Municipios con menor acceso logístico, pero con mayor cobertura digital (fibra y 5G). "
+            "Se diferencia del otro grupo de menor acceso logístico por la cobertura digital. "
+            "«Menor» y «mayor» describen la tendencia del grupo, no a cada municipio."
+        ),
     },
 }
 
