@@ -18,7 +18,8 @@ Los notebooks se ejecutan con el kernel del entorno virtual `.venv`.
 
 ## 2. Conseguir los datos de partida
 
-- Los datos originales se distribuyen mediante Google Drive. La carpeta de riesgos naturales va en `data/raw/riesgos_naturales/`.
+- El notebook 01 descarga parte de las fuentes públicas (la lista está en [fuentes.csv](sitewise_v01/fuentes.csv), de la v01).
+- Otros originales no se descargan solos y se reparten mediante Google Drive: la carpeta de riesgos naturales va en `data/raw/riesgos_naturales/` y, en la v03, 5 de los 6 ficheros de `data/raw/sitewise_v03/` los aportó Elena (el sexto es un WFS público de MITECO).
 - Las fuentes, las fechas de recuperación y los SHA-256 de v03 están en [manifest_fuentes.csv](sitewise_v03/manifest_fuentes.csv).
 - Nada de `data/raw/` ni de `data/processed/` se sube a Git.
 
@@ -52,6 +53,8 @@ set -a; source .env; set +a
 python -m sitewise.db.cargador --datos data/processed/sitewise_v03
 ```
 
+Para cargar la v04 candidata, cambia la carpeta por `data/processed/sitewise_v04_candidata`. Todavía no tiene `valores_app.csv`, así que el cargador usa `valores.csv`.
+
 La carga borra y vuelve a crear las tablas en una sola transacción, así que se puede repetir. Hay que repetirla tras cada `git pull` que cambie los perfiles.
 
 4. Arrancar la API con la base. La API usa `SITEWISE_DATABASE_URL`, no las variables `POSTGRES_*`:
@@ -70,9 +73,10 @@ Abre `http://127.0.0.1:8000/health` (la dirección raíz `/` no tiene ruta y res
 
 | Versión de datos | `municipios` | `indicadores` | `observaciones` | `perfiles_version` |
 |---|---|---|---|---|
+| v04 candidata | 8.132 | 43 | 349.676 | v02 |
 | v03 | 8.132 | 36 | 292.752 | v02 |
 
-Debe indicar `datos_cargados: true` y el origen (`csv` o `postgresql`). Las pruebas automáticas: `python -m pytest -q`.
+Debe indicar `datos_cargados: true` y el origen (`csv` o `postgresql`). Las cifras de la v03 se comprobaron en `/health`; las de la v04 son el recuento de su `valores.csv` (8.132 × 43). Las pruebas automáticas: `python -m pytest -q`.
 
 ## Pendiente de confirmar por Elena antes de fusionar
 
@@ -80,3 +84,4 @@ Debe indicar `datos_cargados: true` y el origen (`csv` o `postgresql`). Las prue
 - Cómo se genera `valores_app.csv` para v04 y qué cifras debe mostrar `/health` con ella (aquí solo están las de v03).
 - Si v04 pasa a ser la versión de la demo, actualizar la frase de su README ("No sustituye v03") y la carpeta por defecto de la API.
 - Tiempos de ejecución de los notebooks 01, 02 y 03.
+- Qué ficheros de `data/raw/` hay que pedir por Drive en cada versión (hoy solo se sabe de riesgos naturales y de v03).

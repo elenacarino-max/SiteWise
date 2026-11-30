@@ -6,18 +6,16 @@ Documentación de los datos de SiteWise: qué versiones hay, dónde está cada d
 
 | Versión | Indicadores | Estado | Dónde se documenta |
 |---|---|---|---|
-| v01 | Primera entrega | Histórica | [fuentes](sitewise_v01/fuentes.csv) y [calidad por indicador](sitewise_v01/calidad_indicadores.csv) |
-| v02 | 25 series | Ampliación de solar, agua, logística y suelo (notebook 02) | Carpeta [sitewise_v02](sitewise_v02/): `validacion.json`, `comprobaciones_entrega.json`, `manifest_entrega.json` |
-| v03 | 36 | Dataset oficial, generado el 14 de noviembre de 2026 y vuelto a ejecutar el 30 de noviembre tras corregir las distancias logísticas de cuatro municipios. 8.132 municipios y 292.752 observaciones | [Diccionario](DICCIONARIO_DATASET.md) y [metodología](sitewise_v03/METODOLOGIA.md) |
 | v04 candidata | 43 (los 36 de v03 y 7 de riesgos naturales) | Versión de datos de la demo y del modelo de perfiles. Generada el 26 de noviembre de 2026; el 30 de noviembre se volvieron a ejecutar los notebooks | [Sección 8 del diccionario](DICCIONARIO_DATASET.md#8-dataset-v04-candidata-43-indicadores) |
-
-Los 7 indicadores nuevos de v04 son: `incendios_ge1ha_100km2_anio`, `incendios_ge1ha_registrados_2002_2021_n`, `superficie_incendios_origen_2002_2021_ha`, `jrc_t10_area_positiva_pct`, `jrc_t100_area_positiva_pct`, `jrc_t100_profundidad_positiva_media_m` y `miteco_t100_area_pct`. Fuentes: [JRC](https://doi.org/10.2905/JRC.WPE5YRR), [MITECO](https://www.miteco.gob.es/es/cartografia-y-sig/ide/descargas/agua/zi-lamina.html) y [Civio](https://datos.civio.es/dataset/todos-los-incendios-forestales/). JRC y MITECO se mantienen separados y los valores NoData no se imputan.
+| v03 | 36 | Dataset oficial, generado el 14 de noviembre de 2026 y vuelto a ejecutar el 30 de noviembre tras corregir las distancias logísticas de cuatro municipios. 8.132 municipios y 292.752 observaciones | [Diccionario](DICCIONARIO_DATASET.md) y [metodología](sitewise_v03/METODOLOGIA.md) |
+| v02 | 25 series | Ampliación de solar, agua, logística y suelo (notebook 02) | Carpeta [sitewise_v02](sitewise_v02/): `validacion.json`, `comprobaciones_entrega.json`, `manifest_entrega.json` |
+| v01 | — | Primera entrega. Histórica | [fuentes](sitewise_v01/fuentes.csv) y [calidad por indicador](sitewise_v01/calidad_indicadores.csv) |
 
 ## Dónde está cada cosa
 
 | Necesito | Documento |
 |---|---|
-| Campos, tipos y estados de cada fichero (v03) | [DICCIONARIO_DATASET.md](DICCIONARIO_DATASET.md) |
+| Campos, tipos y estados de cada fichero (v03 y v04) | [DICCIONARIO_DATASET.md](DICCIONARIO_DATASET.md) |
 | Decisiones de integración de v03 (SEPE, viento, agua) | [sitewise_v03/METODOLOGIA.md](sitewise_v03/METODOLOGIA.md) |
 | Fuentes y fecha de descarga | [manifest_fuentes.csv](sitewise_v03/manifest_fuentes.csv) (v03) y [fuentes.csv](sitewise_v01/fuentes.csv) (v01) |
 | Lista de ficheros del paquete con su SHA-256 | [manifest_paquete.json](sitewise_v03/manifest_paquete.json) |
@@ -46,4 +44,5 @@ Los datos no están en Git (`data/processed/` y `data/raw/` están excluidos). S
 - No se afirma servicio ferroviario activo, tiempo de acceso ni compatibilidad urbanística (ver [pendientes_y_proxies.csv](sitewise_v03/pendientes_y_proxies.csv)).
 - Una parte de las estimaciones de agua se hace con municipios vecinos y se marca como aproximada.
 - 157 municipios no tienen perfil (Baleares, Canarias, Ceuta y Melilla): no hay distancia a terminal de mercancías por tierra.
+- v04: los 7 indicadores de riesgos naturales tienen valor en entre 4.086 y 5.984 municipios de 8.132. Un municipio sin valor no es un municipio sin riesgo.
 - La valoración es municipal: no garantiza la aptitud de una parcela.
