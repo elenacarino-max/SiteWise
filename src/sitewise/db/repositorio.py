@@ -1,6 +1,6 @@
 """Leo los CSV del dataset y se los sirvo al resto del backend.
 
-Uso los ficheros de `data/processed/sitewise_v03/` descritos en el diccionario:
+Uso los ficheros de la entrega CSV activa descritos en el diccionario:
   - municipios.csv   una fila por municipio (maestro territorial)
   - indicadores.csv  una fila por indicador (definición, unidad, fuente...)
   - perfiles_*.csv   (opcional, de `data/reference/`) el perfil de cada municipio según el clustering de Helen
