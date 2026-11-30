@@ -1,3 +1,5 @@
+import Markdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import { useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import ConfiguracionInversion from './ConfiguracionInversion'
@@ -456,9 +458,7 @@ function App() {
                   <textarea id="pregunta-asistente" name="pregunta" rows={3} required maxLength={2000}
                     ref={campoPreguntaAsistente}
                     disabled={enviandoAsistente}
-                    value={preguntaAsistente} onChange={(evento) => setPreguntaAsistente(evento.target.value)}
-                    aria-describedby="estado-envio-asistente" />
-                  <p id="estado-envio-asistente">Al enviar, la consulta y el contexto recuperado se procesan en Groq.</p>
+                    value={preguntaAsistente} onChange={(evento) => setPreguntaAsistente(evento.target.value)} />
                   <button type="submit" disabled={!preguntaAsistente.trim() || enviandoAsistente}>Enviar</button>
                   {enviandoAsistente && <p role="status">Consultando fuentes y revisando la respuesta…</p>}
                   {errorAsistente && <p role="alert">{errorAsistente}</p>}
@@ -466,7 +466,20 @@ function App() {
                     <section className="respuesta-asistente" aria-label="Respuesta del asistente" aria-live="polite">
                       <p>{respuestaAsistente.aviso ?? (respuestaAsistente.aprobada
                         ? 'Revisión del supervisor completada.' : 'Respuesta con observaciones pendientes de revisión.')}</p>
-                      <div>{respuestaAsistente.respuesta}</div>
+                      <div className="contenido-respuesta-asistente">
+                        <Markdown remarkPlugins={[remarkGfm]} skipHtml disallowedElements={['img']}
+                          components={{
+                            table: ({ children }) => (
+                              <div className="tabla-respuesta-asistente" role="region"
+                                aria-label="Tabla de la respuesta" tabIndex={0}>
+                                <table>{children}</table>
+                              </div>
+                            ),
+                            th: ({ children }) => <th scope="col">{children}</th>,
+                          }}>
+                          {respuestaAsistente.respuesta}
+                        </Markdown>
+                      </div>
                     </section>
                   )}
                 </form>
