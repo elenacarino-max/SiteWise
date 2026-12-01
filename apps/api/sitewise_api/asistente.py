@@ -82,8 +82,17 @@ class AsistenteWeb:
             except ErrorApi as exc:
                 raise ValueError(exc.mensaje) from exc
 
+        def consultar_scoring(cod_ine: str, actividad: str) -> dict:
+            try:
+                return servicio.evaluar_con_reglas(cod_ine, actividad).model_dump(mode="json")
+            except ErrorApi as exc:
+                raise ValueError(exc.mensaje) from exc
+
         try:
-            analista = SiteWiseAnalyzer(retriever=self.retriever, consultar_apetito=consultar_apetito)
+            analista = SiteWiseAnalyzer(
+                retriever=self.retriever, consultar_apetito=consultar_apetito,
+                consultar_scoring=consultar_scoring,
+            )
             supervisor = SiteWiseSupervisor()
             analista.client = analista.client.with_options(timeout=15, max_retries=0)
             supervisor.client = supervisor.client.with_options(timeout=15, max_retries=0)

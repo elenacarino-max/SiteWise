@@ -17,6 +17,7 @@ from sitewise.scoring.motor import MotorPuntuacion
 from sitewise.scoring.normalizacion import Normalizador
 from sitewise.scoring.reglas import ConjuntoReglas
 
+from .errores import ErrorApi
 from .schemas import (
     DefinicionPerfil,
     FichaMunicipio,
@@ -190,6 +191,16 @@ class Servicio:
             return None
         evaluacion = self.motor.evaluar(cod_ine, actividad, self.repo.observaciones(cod_ine))
         return RespuestaEvaluacion(municipio=municipio, perfil=self.perfil(cod_ine), evaluacion=evaluacion)
+
+    def evaluar_con_reglas(self, cod_ine: str, actividad: str) -> RespuestaEvaluacion:
+        """Punto de entrada común para la ruta de evaluación y el asistente web."""
+        if self.municipio(cod_ine) is None:
+            raise ErrorApi(404, "municipio_no_encontrado", f"No existe el municipio '{cod_ine}'.")
+        if not self.existe_actividad(actividad):
+            raise ErrorApi(404, "actividad_no_encontrada", f"No hay reglas para la actividad '{actividad}'.")
+        evaluacion = self.evaluar(cod_ine, actividad)
+        assert evaluacion is not None
+        return evaluacion
 
     def comparar(self, codigos: list[str], actividad: str) -> RespuestaComparacion:
         """Compara varios municipios (ya validados) para una actividad, en el orden pedido.

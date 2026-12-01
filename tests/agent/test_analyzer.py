@@ -26,6 +26,23 @@ class TestSiteWiseAnalyzer(unittest.TestCase):
         self.assertIn("no_evaluable", salida)
         self.assertIn(salida, self.analyzer.ultimos_datos_recuperados)
 
+    def test_scoring_consulta_api_y_conserva_la_nota_no_evaluable(self):
+        nota = {"nota": None, "estado": "no_evaluable", "confianza": 0.0, "motivo": "Faltan datos."}
+        datos = {
+            "municipio": {"nombre": "Prueba"},
+            "evaluacion": {"riesgo": nota, "atractivo": nota, "reglas_provisionales": True},
+            "aviso_alcance": "Valoración municipal.",
+        }
+        with patch(
+            "sitewise.agent.analyzer.urlopen",
+            return_value=BytesIO(json.dumps(datos).encode("utf-8")),
+        ) as llamada:
+            salida = self.analyzer.tool_consultar_scoring("01001", "centro_logistico")
+
+        self.assertIn("/municipios/01001/evaluacion/centro_logistico", llamada.call_args.args[0])
+        self.assertIn('"nota": null', salida)
+        self.assertIn(salida, self.analyzer.ultimos_datos_recuperados)
+
     def setUp(self):
         with patch("sitewise.agent.analyzer.Groq"):
             self.mock_retriever = MagicMock()

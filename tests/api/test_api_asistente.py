@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 
@@ -14,7 +16,10 @@ def test_asistente_valida_pregunta_y_contexto(cliente):
     assert respuesta.status_code == 422
 
 
-def test_asistente_conecta_el_agente_sin_codigo_y_respeta_la_cuota(cliente, monkeypatch, cuota_asistente):
+def test_asistente_conecta_el_agente_sin_codigo_y_respeta_la_cuota(cliente_con_reglas, monkeypatch, cuota_asistente):
+    cliente = cliente_con_reglas
+    ruta = "/municipios/01001/evaluacion/logistica_prueba"
+    oficial = cliente.get(ruta).json()["evaluacion"]
     grafo = pytest.importorskip("sitewise.agent.agent_graph")
     rag = pytest.importorskip("sitewise.rag.retriever")
     monkeypatch.setenv("GROQ_API_KEY", "clave-ficticia")
@@ -32,6 +37,17 @@ def test_asistente_conecta_el_agente_sin_codigo_y_respeta_la_cuota(cliente, monk
             assert "'natural': 2" in consulta
             evidencia = self.analista.tool_consultar_apetito("01001", natural=2)
             assert '"estado": "no_evaluable"' in evidencia
+            fuente, contenido = self.analista.available_tools["consultar_scoring_sitewise"](
+                cod_ine="01001", actividad="logistica_prueba",
+            ).split("\n", 1)
+            assert fuente == f"Fuente: API SiteWise {ruta}"
+            evaluacion = json.loads(contenido)["evaluacion"]
+            for campo in ("riesgo", "atractivo"):
+                assert evaluacion[campo]["nota"] == oficial[campo]["nota"]
+                assert evaluacion[campo]["estado"] == oficial[campo]["estado"]
+            assert evaluacion["cumple_minimos"] == oficial["cumple_minimos"]
+            assert evaluacion["reglas_provisionales"] is True
+            assert "No se pudo obtener" in self.analista.tool_consultar_scoring("01001", "sin_reglas")
             return {"agent_response": "Consulta simulada.", "is_approved": True, "revision_count": 1}
 
     monkeypatch.setattr(grafo, "SiteWiseGraphOrchestrator", GrafoSimulado)
