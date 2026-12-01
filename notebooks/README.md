@@ -46,7 +46,7 @@ la misma ruta al ejecutar ambos.
 
 Las cinco dimensiones son propuestas experimentales. Para el perfil de municipio (v02) se usan tres: logística, hídrica y conectividad (esta última, una de las alternativas de 03B). Las demás se conservan como datos sueltos para filtros, scoring y RAG.
 
-El dataset v04 candidato no sustituye automáticamente al dataset de producción. El perfil vigente es v02 (notebooks 04 a 08). El clustering v01 (7 variables + PCA, K=5) y sus notebooks antiguos siguen en el historial de Git (commit `bc30250`) y los CSV `*_v01` en `data/reference/`.
+La API y el cargador usan por defecto la entrega de datos más reciente que encuentren (`sitewise_v04`, `sitewise_v04_candidata` y `sitewise_v03`, por ese orden), así que la app usa la v04 candidata. El perfil vigente es el modelo v02 (notebooks 04 a 08), calculado sobre los datos v04 candidata. El clustering v01 (7 variables + PCA, K=5) y sus notebooks antiguos siguen en el historial de Git (commit `bc30250`) y los CSV `*_v01` en `data/reference/`.
 
 ## Buenas prácticas
 

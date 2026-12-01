@@ -17,12 +17,14 @@ selecciona los CSV de la última entrega completa habilitada según el [arranque
 
    Usa `--datos RUTA` para cargar explícitamente otra entrega.
 
-4. Arrancar la API apuntando a la base en PowerShell:
+4. Arrancar la API apuntando a la base (Git Bash):
 
    ```
-   $env:SITEWISE_DATABASE_URL = 'postgresql://USUARIO:CLAVE@127.0.0.1:5432/sitewise'
+   export SITEWISE_DATABASE_URL='postgresql://USUARIO:CLAVE@127.0.0.1:5432/sitewise'
    python -m apps.api.sitewise_api.main
    ```
+
+   En PowerShell: `$env:SITEWISE_DATABASE_URL = 'postgresql://USUARIO:CLAVE@127.0.0.1:5432/sitewise'`.
 
    `GET /health` muestra `"origen": "postgresql"` (o `"csv"`).
 

@@ -15,8 +15,8 @@ def consumir_cuota() -> None:
     """Reserva una consulta antes de llamar a Groq, incluso si el proveedor falla."""
     load_dotenv()
     try:
-        por_minuto = int(os.getenv("SITEWISE_ASISTENTE_POR_MINUTO", "3"))
-        por_dia = int(os.getenv("SITEWISE_ASISTENTE_POR_DIA", "30"))
+        por_minuto = int(os.getenv("SITEWISE_ASISTENTE_POR_MINUTO", "15"))
+        por_dia = int(os.getenv("SITEWISE_ASISTENTE_POR_DIA", "50"))
         if not 1 <= por_minuto <= por_dia:
             raise ValueError("Cuotas incoherentes")
         ruta = Path(os.getenv("SITEWISE_ASISTENTE_DB", "data/interim/asistente_cuotas.sqlite3"))

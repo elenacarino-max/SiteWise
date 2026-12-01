@@ -1,6 +1,6 @@
 # Aportación de ML al README principal (Helen)
 
-Material para quien redacte el `README.md` general. Solo recoge la parte de ML y calidad de datos de Helen, actualizada el 27 de noviembre de 2026 (modelo v02).
+Material de ML y calidad de datos de Helen. El texto del apartado 9 ya está incorporado al `README.md` general (30 de noviembre de 2026); este documento conserva el detalle. Modelo v02, revisado el 30 de noviembre de 2026.
 
 ## 1. Qué hace el módulo de ML
 
@@ -99,3 +99,11 @@ indices = construir_indices(datos, componentes)  # idx_logistica, idx_hidrica, i
 > **Perfiles de municipio.** SiteWise agrupa los municipios españoles en 4 perfiles según su logística (suelo industrial, autovía y terminal de transporte de mercancías), su presión hídrica y su conectividad digital, mediante K-Means sobre tres índices de 0 a 100. Cada experimento se registra en MLflow. El código reutilizable está en `src/sitewise/ml/` (scikit-learn, con pruebas en `tests/ml/`). Los grupos son exploratorios y describen el territorio: no puntúan. Los valores estimados con municipios cercanos (agua) se muestran siempre como `aproximado`.
 
 Enlaces recomendados: `docs/data/DICCIONARIO_DATASET.md`, `docs/methodology/seleccion_variables_ml.md` y `docs/methodology/model_card_clustering.md`.
+
+## 10. Datos y calidad
+
+- **Versiones de datos y cómo reproducirlas:** `docs/data/README.md` y `docs/data/REPRODUCCION.md`. La v03 (36 indicadores) es el dataset oficial y la v04 candidata añade 7 de riesgos naturales (43 en total); ambas se volvieron a ejecutar el 30 de noviembre.
+- **Cómo se construyen los indicadores naturales de la v04 y por qué su cobertura es baja** (49,5 % con incendios y JRC, 39,5 % con incendios y MITECO): `docs/data/sitewise_v04/METODOLOGIA.md`. Es la razón de que no entren en el perfil.
+- **Fuentes y condiciones de uso:** `docs/data/FUENTES_Y_LICENCIAS.md`. Hay puntos pendientes de confirmar (licencia de Civio, DOI del JRC).
+- **Pruebas del MVP (#28, QA-01):** la API y el frontend se prueban con el guion del equipo; las pruebas automáticas de la API se lanzan con `python -m pytest tests/api -q`.
+- Los ficheros `LEEME_*.md` antiguos están en `docs/archivo/` y ya no son instrucciones vigentes.
