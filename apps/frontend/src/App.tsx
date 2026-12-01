@@ -3,7 +3,7 @@ import remarkGfm from 'remark-gfm'
 import { useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import ConfiguracionInversion from './ConfiguracionInversion'
-import { ConfiguracionApetito, DetalleApetito, ResumenApetito } from './ApetitoRiesgo'
+import { ConfiguracionApetito, DetalleApetito } from './ApetitoRiesgo'
 import { consultaApetito } from './apetito'
 import type { NivelesApetito, VistaApetito } from './apetito'
 import EvaluacionMunicipal from './EvaluacionMunicipal'
@@ -15,6 +15,8 @@ import gruposIndicadores from './gruposIndicadores.json'
 import { capasMapa, notaDeMapa, tonosMapa } from './capasMapa'
 import MapaMunicipios from './MapaMunicipios'
 import RankingActividad from './RankingActividad'
+import type { RespuestaRanking } from './RankingActividad'
+import CandidatosActividad from './CandidatosActividad'
 import type { Municipio } from './municipiosEjemplo'
 import { useMunicipios } from './useMunicipios'
 import './App.css'
@@ -106,7 +108,8 @@ function App() {
   const [municipio, setMunicipio] = useState<Municipio | null>(null)
   const [comparados, setComparados] = useState<Municipio[]>([])
   const [aviso, setAviso] = useState('')
-  const [capaId, setCapaId] = useState('suelo_industrial_cartografiado_ha')
+  const [capaId, setCapaId] = useState('base')
+  const [reiniciosMapa, setReiniciosMapa] = useState(0)
   const [sector, setSector] = useState('')
   const [actividadSeleccionada, setActividadSeleccionada] = useState('')
   const [nivelesApetito, setNivelesApetito] = useState<NivelesApetito>({})
@@ -162,17 +165,16 @@ function App() {
   )
   const capaMapa = capasMapa.find((capa) => capa.id === capaId) ?? capasMapa[0]
   const mapaActividadApi = useApiSitewise<MapaActividadApi>(
-    seccion === 'Explorar' && (capaMapa.dimension || consultaRiesgo) && actividad
-      ? `/actividades/${encodeURIComponent(actividad)}/mapa?${consultaRiesgo}` : null,
+    seccion === 'Explorar' && capaMapa.dimension && actividad
+      ? `/actividades/${encodeURIComponent(actividad)}/mapa` : null,
+  )
+  const candidatosApi = useApiSitewise<RespuestaRanking>(
+    seccion === 'Explorar' && actividad
+      ? `/actividades/${encodeURIComponent(actividad)}/ranking?ordenar_por=atractivo&limite=3${consultaRiesgo ? '&' + consultaRiesgo : ''}`
+      : null,
   )
   const filasMapa = mapaActividadApi.datos?.filas
   const puntuacionesMapa = useMemo(() => new Map(filasMapa?.map((fila) => [fila.cod_ine, fila])), [filasMapa])
-  const mapaFiltrado = Boolean(consultaRiesgo && actividad)
-  const contornosMapa = useMemo(() => {
-    if (!mapaFiltrado || !datos) return datos
-    return { ...datos, features: datos.features.filter((f) =>
-      puntuacionesMapa.has(String(f.properties.cod_ine).padStart(5, '0'))) }
-  }, [datos, mapaFiltrado, puntuacionesMapa])
   const { datos: tablaIndicadores, error: errorIndicadores } = useIndicadores(
     Boolean(municipio || comparados.length || capaMapa.cortes),
   )
@@ -257,15 +259,27 @@ function App() {
     contenido.current?.focus()
   }
 
+  function restablecerMapa() {
+    setCapaId('base')
+    setMunicipio(null)
+    setReiniciosMapa((anterior) => anterior + 1)
+  }
+
+  function cambiarActividad(codigo: string) {
+    setActividadSeleccionada(codigo)
+    setNivelesApetito({})
+    setVistaApetito('compatibles')
+  }
+
   function selectorActividad(id: string) {
     return (
       <ConfiguracionInversion id={id} actividades={actividadesApi.datos?.actividades ?? []}
         sector={sector} actividad={actividadSeleccionada} estado={actividadesApi.estado}
         onCambiarSector={(nuevoSector) => {
           setSector(nuevoSector)
-          setActividadSeleccionada('')
+          cambiarActividad('')
         }}
-        onCambiarActividad={setActividadSeleccionada}
+        onCambiarActividad={cambiarActividad}
         aviso={actividadesApi.datos?.aviso} />
     )
   }
@@ -303,58 +317,21 @@ function App() {
         <section ref={contenido} tabIndex={-1}>
           <p className="estado-accion" role="status">{aviso}</p>
 
-          <details className="panel-inversion" open hidden={seccion !== 'Explorar'}>
-            <summary className="titulo-desplegable">
-              <Icono nombre="inversion" />
-              Configuración de inversión
-              <span className="flecha-desplegable"><Icono nombre="desplegar" /></span>
-            </summary>
+          <section className="panel-inversion" aria-label="Configuración de inversión" hidden={seccion !== 'Explorar'}>
             {selectorActividad('actividad-explorar')}
-            <ConfiguracionApetito id="apetito-explorar" niveles={nivelesApetito} vista={vistaApetito}
-              onNiveles={setNivelesApetito} onVista={setVistaApetito} />
-            {consultaRiesgo && !actividad && <p className="nota-actividad">Selecciona una actividad para aplicar el filtro al mapa y sus requisitos mínimos.</p>}
-          </details>
+            {actividad ? (
+              <ConfiguracionApetito key={actividad} id="apetito-explorar" actividad={actividad}
+                niveles={nivelesApetito} vista={vistaApetito} onNiveles={setNivelesApetito} onVista={setVistaApetito} />
+            ) : (
+              <div className="tolerancia-ubicacion tolerancia-opcional">
+                <button type="button" disabled aria-describedby="ayuda-tolerancia-explorar">Configurar tolerancia</button>
+                <span id="ayuda-tolerancia-explorar" className="nota-actividad">Elige una actividad con evaluación.</span>
+              </div>
+            )}
+          </section>
 
           {seccion === 'Explorar' && (
             <div className="explorar-contenido">
-              <search className="buscador">
-                <label htmlFor="municipio">Buscar municipio o provincia</label>
-                <div className="campo-busqueda">
-                  <Icono nombre="buscar" />
-                  <input id="municipio" name="municipio" type="search" value={busqueda} ref={campoBusqueda}
-                    onChange={(event) => setBusqueda(event.target.value)}
-                    autoCorrect="off" autoCapitalize="none" spellCheck={false}
-                    placeholder="Buscar municipio o provincia…" />
-                </div>
-
-                {hayBusqueda && (
-                  <section className="zona-resultados" aria-live="polite">
-                    <h2>Resultados de búsqueda ({resultados.length})</h2>
-                    {resultados.length > 0 ? (
-                      <ul className="resultados" role="list">
-                        {resultados.map((item) => (
-                          <li key={item.cod_ine}>
-                            <button type="button" onClick={() => previsualizar(item, true)}>
-                              <strong>{item.nombre}</strong>
-                              <span>Provincia: {item.provincia}</span>
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p>{error
-                        ? 'El buscador no está disponible porque ha fallado la carga.'
-                        : !datos
-                          ? 'Cargando municipios…'
-                          : 'No hay coincidencias. Prueba con otro nombre o provincia.'}</p>
-                    )}
-                  </section>
-                )}
-
-                {busqueda.trim().length === 1 && (
-                  <p className="ayuda-resultados">Añade otra letra para empezar la búsqueda.</p>
-                )}
-              </search>
 
               <div className="explorar-mapa">
                 <div className="controles-mapa">
@@ -363,6 +340,7 @@ function App() {
                     <select id="capa-mapa" value={capaId} onChange={(evento) => setCapaId(evento.target.value)}>
                       {capasMapa.map((capa) => <option key={capa.id} value={capa.id}>{capa.nombre}</option>)}
                     </select>
+                    <button type="button" onClick={restablecerMapa}>Restablecer mapa</button>
                   </div>
                   {capaMapa.tramos && (
                     <div className="leyenda-mapa" aria-live="polite">
@@ -388,124 +366,169 @@ function App() {
                     </div>
                   )}
                 </div>
-                {mapaFiltrado && mapaActividadApi.estado === 'cargando' && <p role="status">Filtrando municipios…</p>}
-                {mapaFiltrado && mapaActividadApi.estado === 'error' && <p role="alert">No se pudo aplicar el filtro al mapa.</p>}
-                <ResumenApetito resumen={mapaActividadApi.datos?.resumen_apetito} />
-                <MapaMunicipios key={mapaFiltrado ? `${actividad}:${consultaRiesgo}:${mapaActividadApi.estado}` : 'sin-filtro'}
-                  datos={contornosMapa} error={error} codigoSeleccionado={municipio?.cod_ine}
+                <MapaMunicipios key={reiniciosMapa} datos={datos} error={error} codigoSeleccionado={municipio?.cod_ine}
                   capa={capaMapa} indicadores={tablaIndicadores} puntuaciones={puntuacionesMapa}
+                  candidatos={candidatosApi.datos?.filas}
                   onSeleccionar={previsualizar} />
               </div>
 
-              {municipio && (
-                <article className="resumen-municipal" ref={resumen} tabIndex={-1} aria-labelledby="municipio-seleccionado">
-                  <div className="cabecera-municipio" aria-live="polite">
-                    <span className="marca-municipio"><Icono nombre="pin" /></span>
-                    <div>
-                      <h2 id="municipio-seleccionado">{municipio.nombre}</h2>
-                      <p className="provincia-resumen">Provincia: {municipio.provincia}</p>
-                    </div>
+              <div className="explorar-lateral">
+                {actividad && (
+                  <CandidatosActividad resultado={candidatosApi} filtrado={Boolean(consultaRiesgo)}
+                    codigoSeleccionado={municipio?.cod_ine} onUbicar={previsualizar}
+                    onVerFicha={seleccionar} onComparar={agregar} estaGuardado={estaGuardado}
+                    comparacionLlena={comparados.length >= 3} />
+                )}
+                <search className="buscador">
+                  <label htmlFor="municipio">Buscar municipio o provincia</label>
+                  <div className="campo-busqueda">
+                    <Icono nombre="buscar" />
+                    <input id="municipio" name="municipio" type="search" value={busqueda} ref={campoBusqueda}
+                      onChange={(event) => setBusqueda(event.target.value)}
+                      autoCorrect="off" autoCapitalize="none" spellCheck={false}
+                      placeholder="Buscar municipio o provincia…" />
                   </div>
-                  {datosFicha ? (
-                    <dl className="indicadores-resumen">
-                      {indicadoresResumen.map(([id, nombre]) => (
-                        <div key={id}><dt>{nombre}</dt><dd><ValorIndicador datos={datosFicha} codigo={municipio.cod_ine} id={id} /></dd></div>
-                      ))}
-                      {capaMapa.cortes && !capaMapa.dimension && !indicadoresResumen.some(([id]) => id === capaId) && (
-                        <div><dt>{capaMapa.nombre}</dt><dd><ValorIndicador datos={datosFicha} codigo={municipio.cod_ine} id={capaId} /></dd></div>
-                      )}
-                      {capaMapa.dimension && mapaActividadApi.datos && (
-                        <div>
-                          <dt>{capaMapa.nombre}</dt>
-                          <dd>{notaMunicipioMapa ? `${notaMunicipioMapa.valor.toLocaleString('es-ES')} / 100` : 'Sin nota'}
-                            {notaMunicipioMapa?.parcial && (
-                              <span className="nota-indicador">Nota parcial · Cobertura: {notaMunicipioMapa.confianza.toLocaleString('es-ES', {
-                                style: 'percent', maximumFractionDigits: 0,
-                              })}</span>
-                            )}
-                          </dd>
-                        </div>
-                      )}
-                    </dl>
-                  ) : (
-                    <p role="status">{fichaApi.estado === 'error' && errorIndicadores ?
-                      'No se pudieron cargar los indicadores.' : 'Cargando indicadores…'}</p>
-                  )}
-                  {fichaApi.estado === 'error' && datosFicha && <p className="nota-pequena">Indicadores de la copia local.</p>}
-                  <div className="acciones-resumen">
-                    <button className="boton-principal" type="button" onClick={() => seleccionar(municipio)}>
-                      Ver ficha
-                    </button>
-                    <button type="button" className="boton-comparar"
-                      aria-disabled={estaGuardado(municipio) || comparados.length >= 3}
-                      onClick={() => agregar(municipio)}>
-                      {estaGuardado(municipio) ? 'En la comparación' :
-                        comparados.length >= 3 ? 'Comparación completa' : 'Añadir a comparar'}
-                    </button>
-                  </div>
-                </article>
-              )}
 
-              <details className="chatbot-sitewise">
-                <summary className="titulo-desplegable">
-                  <Icono nombre="asistente" />
-                  Asistente SiteWise
-                  <span className="flecha-desplegable"><Icono nombre="desplegar" /></span>
-                </summary>
-                <form className="campo-asistente" onSubmit={enviarPregunta}>
-                  <p>{municipio ? `Municipio seleccionado: ${municipio.nombre}` : 'Sin municipio seleccionado'}</p>
-                  <label htmlFor="pregunta-asistente">Tu pregunta</label>
-                  <textarea id="pregunta-asistente" name="pregunta" rows={3} required maxLength={2000}
-                    ref={campoPreguntaAsistente}
-                    disabled={enviandoAsistente}
-                    value={preguntaAsistente} onChange={(evento) => setPreguntaAsistente(evento.target.value)} />
-                  <button type="submit" disabled={!preguntaAsistente.trim() || enviandoAsistente}>Enviar</button>
-                  {enviandoAsistente && <p role="status">Consultando fuentes y revisando la respuesta…</p>}
-                  {errorAsistente && <p role="alert">{errorAsistente}</p>}
-                  {respuestaAsistente && (
-                    <section className="respuesta-asistente" aria-label="Respuesta del asistente" aria-live="polite">
-                      <p>{respuestaAsistente.aviso ?? (respuestaAsistente.aprobada
-                        ? 'Revisión del supervisor completada.' : 'Respuesta con observaciones pendientes de revisión.')}</p>
-                      <div className="contenido-respuesta-asistente">
-                        <Markdown remarkPlugins={[remarkGfm]} skipHtml disallowedElements={['img']}
-                          components={{
-                            table: ({ children }) => (
-                              <div className="tabla-respuesta-asistente" role="region"
-                                aria-label="Tabla de la respuesta" tabIndex={0}>
-                                <table>{children}</table>
-                              </div>
-                            ),
-                            th: ({ children }) => <th scope="col">{children}</th>,
-                          }}>
-                          {respuestaAsistente.respuesta}
-                        </Markdown>
-                      </div>
+                  {hayBusqueda && (
+                    <section className="zona-resultados" aria-live="polite">
+                      <h2>Resultados de búsqueda ({resultados.length})</h2>
+                      {resultados.length > 0 ? (
+                        <ul className="resultados" role="list">
+                          {resultados.map((item) => (
+                            <li key={item.cod_ine}>
+                              <button type="button" onClick={() => previsualizar(item, true)}>
+                                <strong>{item.nombre}</strong>
+                                <span>Provincia: {item.provincia}</span>
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p>{error
+                          ? 'El buscador no está disponible porque ha fallado la carga.'
+                          : !datos
+                            ? 'Cargando municipios…'
+                            : 'No hay coincidencias. Prueba con otro nombre o provincia.'}</p>
+                      )}
                     </section>
                   )}
-                </form>
-                <ul className="preguntas-asistente" role="list" aria-label="Preguntas de ejemplo">
-                  {[
-                    municipio
-                      ? `Si mi empresa necesita bastante agua, ¿qué tendría que comprobar antes de instalarme en ${municipio.nombre}?`
-                      : '¿Qué significa que un municipio no tenga suelo industrial en el catálogo?',
-                    comparados.length >= 2
-                      ? 'Entre los municipios que he añadido a Comparar, ¿qué diferencias deberían pesar más para mi actividad?'
-                      : !municipio && '¿Cómo puedo comparar dos municipios para mi actividad?',
-                    municipio
-                      ? `¿Qué municipios tienen un perfil territorial parecido al de ${municipio.nombre}?`
-                      : '¿Qué me dice el perfil territorial de un municipio?',
-                  ].filter((pregunta) => pregunta !== false).map((pregunta) => (
-                    <li key={pregunta}>
-                      <button type="button" disabled={enviandoAsistente} onClick={() => {
-                        setPreguntaAsistente(pregunta)
-                        campoPreguntaAsistente.current?.focus()
-                      }}>
-                        {pregunta}
+
+                  {busqueda.trim().length === 1 && (
+                    <p className="ayuda-resultados">Añade otra letra para empezar la búsqueda.</p>
+                  )}
+                </search>
+                {municipio && (
+                  <article className="resumen-municipal" ref={resumen} tabIndex={-1} aria-labelledby="municipio-seleccionado">
+                    <div className="cabecera-municipio" aria-live="polite">
+                      <span className="marca-municipio"><Icono nombre="pin" /></span>
+                      <div>
+                        <h2 id="municipio-seleccionado">{municipio.nombre}</h2>
+                        <p className="provincia-resumen">Provincia: {municipio.provincia}</p>
+                      </div>
+                    </div>
+                    {datosFicha ? (
+                      <dl className="indicadores-resumen">
+                        {indicadoresResumen.map(([id, nombre]) => (
+                          <div key={id}><dt>{nombre}</dt><dd><ValorIndicador datos={datosFicha} codigo={municipio.cod_ine} id={id} /></dd></div>
+                        ))}
+                        {capaMapa.cortes && !capaMapa.dimension && !indicadoresResumen.some(([id]) => id === capaId) && (
+                          <div><dt>{capaMapa.nombre}</dt><dd><ValorIndicador datos={datosFicha} codigo={municipio.cod_ine} id={capaId} /></dd></div>
+                        )}
+                        {capaMapa.dimension && mapaActividadApi.datos && (
+                          <div>
+                            <dt>{capaMapa.nombre}</dt>
+                            <dd>{notaMunicipioMapa ? `${notaMunicipioMapa.valor.toLocaleString('es-ES')} / 100` : 'Sin nota'}
+                              {notaMunicipioMapa?.parcial && (
+                                <span className="nota-indicador">Nota parcial · Cobertura: {notaMunicipioMapa.confianza.toLocaleString('es-ES', {
+                                  style: 'percent', maximumFractionDigits: 0,
+                                })}</span>
+                              )}
+                            </dd>
+                          </div>
+                        )}
+                      </dl>
+                    ) : (
+                      <p role="status">{fichaApi.estado === 'error' && errorIndicadores ?
+                        'No se pudieron cargar los indicadores.' : 'Cargando indicadores…'}</p>
+                    )}
+                    {fichaApi.estado === 'error' && datosFicha && <p className="nota-pequena">Indicadores de la copia local.</p>}
+                    <div className="acciones-resumen">
+                      <button className="boton-principal" type="button" onClick={() => seleccionar(municipio)}>
+                        Ver ficha
                       </button>
-                    </li>
-                  ))}
-                </ul>
-              </details>
+                      <button type="button" className="boton-comparar"
+                        aria-disabled={estaGuardado(municipio) || comparados.length >= 3}
+                        onClick={() => agregar(municipio)}>
+                        {estaGuardado(municipio) ? 'En la comparación' :
+                          comparados.length >= 3 ? 'Comparación completa' : 'Añadir a comparar'}
+                      </button>
+                    </div>
+                  </article>
+                )}
+
+                <details className="chatbot-sitewise">
+                  <summary className="titulo-desplegable">
+                    <Icono nombre="asistente" />
+                    Asistente SiteWise
+                    <span className="flecha-desplegable"><Icono nombre="desplegar" /></span>
+                  </summary>
+                  <form className="campo-asistente" onSubmit={enviarPregunta}>
+                    <p>{municipio ? `Municipio seleccionado: ${municipio.nombre}` : 'Sin municipio seleccionado'}</p>
+                    <label htmlFor="pregunta-asistente">Tu pregunta</label>
+                    <textarea id="pregunta-asistente" name="pregunta" rows={3} required maxLength={2000}
+                      ref={campoPreguntaAsistente}
+                      disabled={enviandoAsistente}
+                      value={preguntaAsistente} onChange={(evento) => setPreguntaAsistente(evento.target.value)}
+                      aria-describedby="estado-envio-asistente" />
+                    <p id="estado-envio-asistente">Al enviar la consulta y el contexto recuperado se procesan en Groq.</p>
+                    <button type="submit" disabled={!preguntaAsistente.trim() || enviandoAsistente}>Enviar</button>
+                    {enviandoAsistente && <p role="status">Consultando fuentes y revisando la respuesta…</p>}
+                    {errorAsistente && <p role="alert">{errorAsistente}</p>}
+                    {respuestaAsistente && (
+                      <section className="respuesta-asistente" aria-label="Respuesta del asistente" aria-live="polite">
+                        <p>{respuestaAsistente.aviso ?? (respuestaAsistente.aprobada
+                          ? 'Revisión del supervisor completada.' : 'Respuesta con observaciones pendientes de revisión.')}</p>
+                        <div className="contenido-respuesta-asistente">
+                          <Markdown remarkPlugins={[remarkGfm]} skipHtml disallowedElements={['img']}
+                            components={{
+                              table: ({ children }) => (
+                                <div className="tabla-respuesta-asistente" role="region"
+                                  aria-label="Tabla de la respuesta" tabIndex={0}>
+                                  <table>{children}</table>
+                                </div>
+                              ),
+                              th: ({ children }) => <th scope="col">{children}</th>,
+                            }}>
+                            {respuestaAsistente.respuesta}
+                          </Markdown>
+                        </div>
+                      </section>
+                    )}
+                  </form>
+                  <ul className="preguntas-asistente" role="list" aria-label="Preguntas de ejemplo">
+                    {[
+                      municipio
+                        ? `Si mi empresa necesita bastante agua, ¿qué tendría que comprobar antes de instalarme en ${municipio.nombre}?`
+                        : '¿Qué significa que un municipio no tenga suelo industrial en el catálogo?',
+                      comparados.length >= 2
+                        ? 'Entre los municipios que he añadido a Comparar, ¿qué diferencias deberían pesar más para mi actividad?'
+                        : !municipio && '¿Cómo puedo comparar dos municipios para mi actividad?',
+                      municipio
+                        ? `¿Qué municipios tienen un perfil territorial parecido al de ${municipio.nombre}?`
+                        : '¿Qué me dice el perfil territorial de un municipio?',
+                    ].filter((pregunta) => pregunta !== false).map((pregunta) => (
+                      <li key={pregunta}>
+                        <button type="button" disabled={enviandoAsistente} onClick={() => {
+                          setPreguntaAsistente(pregunta)
+                          campoPreguntaAsistente.current?.focus()
+                        }}>
+                          {pregunta}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              </div>
             </div>
           )}
 
@@ -798,8 +821,8 @@ function App() {
                 <h2 id="titulo-ranking">Ranking por actividad</h2>
               </div>
               {selectorActividad('actividad-ranking')}
-              <ConfiguracionApetito id="apetito-ranking" niveles={nivelesApetito} vista={vistaApetito}
-                onNiveles={setNivelesApetito} onVista={setVistaApetito} />
+              {actividad && <ConfiguracionApetito key={actividad} id="apetito-ranking" actividad={actividad}
+                niveles={nivelesApetito} vista={vistaApetito} onNiveles={setNivelesApetito} onVista={setVistaApetito} />}
               {actividad ? (
                 <RankingActividad key={actividad + consultaRiesgo} actividad={actividad} consultaRiesgo={consultaRiesgo} onVerFicha={seleccionar}
                   onComparar={agregar} estaGuardado={estaGuardado} comparacionLlena={comparados.length >= 3} />
