@@ -190,7 +190,7 @@ para ver la forma. El ejemplo 6.4 sí es real.
   "version_reglas": "21a505d9",
   "reglas_provisionales": true,
   "aviso_comparacion": "Se ordena por una sola dimensión cada vez: ...",
-  "aviso_alcance": "Valoración a escala municipal: ..."
+  "aviso_alcance": "Evaluación orientativa a escala municipal. Esta evaluación no garantiza la aptitud de una parcela concreta. Las distancias se miden en línea recta."
 }
 ```
 Lectura correcta de la segunda fila: "Río Seco tiene un atractivo de 50, pero es una nota parcial (confianza 0,33);
@@ -226,7 +226,7 @@ Fragmento de `GET /municipios/41001/ficha`:
 ```
 Lectura correcta: "Villaverde Alta tiene mayor atractivo y menor riesgo que Vallehondo". Nunca "Villaverde Alta es la mejor".
 
-### 6.4 Evaluación real: Madrid, `centro_logistico` (datos reales, reglas provisionales)
+### 6.4 Evaluación de Madrid para `centro_logistico` con los criterios de la demo
 `GET /municipios/28079/evaluacion/centro_logistico`, resumen de la respuesta:
 ```json
 {
@@ -236,21 +236,21 @@ Lectura correcta: "Villaverde Alta tiene mayor atractivo y menor riesgo que Vall
     "cumple_minimos": "cumple",
     "minimos": [
       {"id_indicador": "suelo_industrial_cartografiado_ha", "operador": ">=", "umbral": 10,
-       "unidad": "ha", "estado": "cumple", "valor": 1623.6, "aproximado": true,
+       "unidad": "ha", "estado": "cumple", "valor": 1623.62, "aproximado": true,
        "aviso": "evaluado con un dato aproximado (estado: aproximado, nivel: poligono_industrial)"},
       {"id_indicador": "dist_recta_eje_autovia_km", "operador": "<=", "umbral": 20,
        "unidad": "km", "estado": "cumple", "valor": 0.03, "aproximado": true,
        "aviso": "evaluado con un dato aproximado (estado: aproximado, nivel: eje_infraestructura)"}
     ],
     "reglas_provisionales": false,
-    "version_reglas": "80f85bd9"
+    "version_reglas": "66c0169d"
   }
 }
 ```
 Lectura correcta: "Madrid tiene un atractivo muy alto (98) para un centro logístico y cumple los
 mínimos de suelo y de cercanía a autovía, aunque esos datos son aproximados. Su riesgo es alto (77), sobre
 todo por el número de eventos CNIH, que es un recuento absoluto y favorece que los municipios grandes
-puntúen alto. Las reglas son provisionales: es una valoración orientativa."
+puntúen alto. La puntuación es orientativa y se calcula con los pesos y umbrales elegidos para la demo académica."
 
 ## 7. Errores
 

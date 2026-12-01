@@ -7,8 +7,9 @@ from pydantic import BaseModel
 from sitewise.scoring.modelos import Evaluacion
 
 AVISO_ALCANCE = (
-    "Valoración a escala municipal: no garantiza la aptitud de una parcela concreta. "
-    "Las distancias son rectas, no tiempos ni distancias por carretera."
+    "Evaluación orientativa a escala municipal. "
+    "Esta evaluación no garantiza la aptitud de una parcela concreta. "
+    "Las distancias se miden en línea recta."
 )
 
 
