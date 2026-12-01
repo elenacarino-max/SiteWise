@@ -50,10 +50,10 @@ Por defecto la API lee los CSV de la entrega más reciente que haya en `data/pro
 
 ```bash
 set -a; source .env; set +a
-python -m sitewise.db.cargador --datos data/processed/sitewise_v04_candidata
+python -m sitewise.db.cargador
 ```
 
-Pasa siempre `--datos` con la v04 candidata: si no lo haces, el cargador usa por defecto la v03. Si la carpeta no tiene `valores_app.csv`, el cargador usa `valores.csv`.
+Sin `--datos`, el cargador usa la misma entrega que la API: `SITEWISE_DATA_DIR` si está definida o, si no, la más reciente (la v04 candidata). Para cargar otra carpeta, añade `--datos RUTA`. Si la carpeta no tiene `valores_app.csv`, el cargador usa `valores.csv`.
 
 La carga borra y vuelve a crear las tablas en una sola transacción, así que se puede repetir. Hay que repetirla tras cada `git pull` que cambie los perfiles.
 
@@ -84,6 +84,6 @@ Debe indicar `datos_cargados: true` y el origen (`csv` o `postgresql`). Las cifr
 
 - Canal y enlace del paquete de datos ya procesado, para quien no quiera ejecutar los notebooks.
 - Qué cifras debe mostrar `/health` con el `valores_app.csv` de la v04 (aquí solo está el recuento de su `valores.csv`).
-- Confirmar que la v04 candidata es la versión de la demo, actualizar la frase de su README ("No sustituye v03") y la carpeta por defecto del cargador de PostgreSQL, que sigue siendo la v03.
+- Confirmar que la v04 candidata es la versión de la demo, actualizar la frase de su README ("No sustituye v03").
 - Tiempos de ejecución de los notebooks 01, 02 y 03.
 - Qué ficheros de `data/raw/` hay que pedir por Drive en cada versión (hoy solo se sabe de riesgos naturales y de v03).
