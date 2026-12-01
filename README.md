@@ -10,7 +10,7 @@ Qué hay hoy:
 
 - **API** (FastAPI, `apps/api`): municipios, fichas, perfiles, municipios cercanos y similares, evaluación por actividad, comparador, ranking y mapa. Ver [apps/api/README.md](apps/api/README.md).
 - **Frontend** (React, TypeScript y Vite, `apps/frontend`): mapa, ficha, comparador y panel del asistente. El envío de preguntas se habilitará al integrar la API del asistente. Ver [apps/frontend/README.md](apps/frontend/README.md).
-- **Datos**: v03 (36 indicadores, 8.132 municipios) y v04 candidata (43 indicadores, con riesgos naturales). Los datos procesados no están en Git: se generan con los notebooks. Ver [docs/data/README.md](docs/data/README.md).
+- **Datos**: la API y la demo usan la v04 candidata (43 indicadores, con riesgos naturales, 8.132 municipios); la v03 (36 indicadores) es la versión anterior. Los datos procesados no están en Git: se generan con los notebooks. Ver [docs/data/README.md](docs/data/README.md).
 - **Perfiles de municipio** (ML): 4 perfiles con K-Means, registrados en MLflow. Ver [model card](docs/methodology/model_card_clustering.md).
 - **Agente y RAG** (`src/sitewise/agent`, `src/sitewise/rag`): flujo con supervisor, ejecutable desde `scripts/run_sitewise.py`. Contrato en [docs/api/contrato-agente.md](docs/api/contrato-agente.md).
 
@@ -92,7 +92,7 @@ python -m pytest tests/api -q
 python -m apps.api.sitewise_api.main
 ```
 
-La API escucha en el puerto 8001. La documentación interactiva queda en <http://127.0.0.1:8001/docs>. La dirección raíz no tiene ruta y devuelve `Not Found`; es lo esperado. Para comprobar que funciona, abrir <http://127.0.0.1:8001/health>. Este comando no recarga solo: tras cambiar código o datos, páralo (`Ctrl+C`) y vuelve a lanzarlo. Si el puerto 8001 está ocupado, usa otro con `python -m uvicorn --app-dir apps/api sitewise_api.main:app --port 8002` y arranca el frontend con `SITEWISE_API_TARGET=http://127.0.0.1:8002`.
+La API escucha en el puerto 8001. La documentación interactiva queda en <http://127.0.0.1:8001/docs>. La dirección raíz no tiene ruta y devuelve `Not Found`; es lo esperado. Para comprobar que funciona, abrir <http://127.0.0.1:8001/health>. La API lee `data/processed/sitewise_v04_candidata/`. Para fijarlo y que no dependa de las carpetas que tengas, define `SITEWISE_DATA_DIR=data/processed/sitewise_v04_candidata`. Este comando no recarga solo: tras cambiar código o datos, páralo (`Ctrl+C`) y vuelve a lanzarlo. Si el puerto 8001 está ocupado, usa otro con `python -m uvicorn --app-dir apps/api sitewise_api.main:app --port 8002` y arranca el frontend con `SITEWISE_API_TARGET=http://127.0.0.1:8002`.
 
 ### Arrancar el frontend
 

@@ -6,7 +6,7 @@ Documentación de los datos de SiteWise: qué versiones hay, dónde está cada d
 
 | Versión | Indicadores | Estado | Dónde se documenta |
 |---|---|---|---|
-| v04 candidata | 43 (los 36 de v03 y 7 de riesgos naturales) | Versión de datos de la demo y del modelo de perfiles. Generada el 26 de noviembre de 2026; el 30 de noviembre se volvieron a ejecutar los notebooks | [Sección 8 del diccionario](DICCIONARIO_DATASET.md#8-dataset-v04-candidata-43-indicadores) y [metodología](sitewise_v04/METODOLOGIA.md) |
+| v04 candidata | 43 (los 36 de v03 y 7 de riesgos naturales) | Versión de datos de la demo, de la API y del modelo de perfiles. Generada el 26 de noviembre de 2026; el 30 de noviembre se volvieron a ejecutar los notebooks | [Sección 8 del diccionario](DICCIONARIO_DATASET.md#8-dataset-v04-candidata-43-indicadores) y [metodología](sitewise_v04/METODOLOGIA.md) |
 | v03 | 36 | Dataset oficial, generado el 14 de noviembre de 2026 y vuelto a ejecutar el 30 de noviembre tras corregir las distancias logísticas de cuatro municipios. 8.132 municipios y 292.752 observaciones | [Diccionario](DICCIONARIO_DATASET.md) y [metodología](sitewise_v03/METODOLOGIA.md) |
 | v02 | 25 series | Ampliación de solar, agua, logística y suelo (notebook 02) | Carpeta [sitewise_v02](sitewise_v02/): `validacion.json`, `comprobaciones_entrega.json`, `manifest_entrega.json` |
 | v01 | — | Primera entrega. Histórica | [fuentes](sitewise_v01/fuentes.csv) y [calidad por indicador](sitewise_v01/calidad_indicadores.csv) |

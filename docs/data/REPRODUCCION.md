@@ -42,7 +42,7 @@ De 04 a 10 el orden es estricto: cada notebook comprueba que el anterior se ha e
 
 ## 4. Cargar los datos en PostgreSQL (opcional)
 
-Por defecto la API lee los CSV; PostgreSQL es opcional ([postgresql.md](../architecture/postgresql.md)).
+Por defecto la API lee los CSV de la entrega más reciente que haya en `data/processed/`, que es la v04 candidata si existe; PostgreSQL es opcional ([postgresql.md](../architecture/postgresql.md)).
 
 1. Copiar `.env.example` a `.env` y completar `POSTGRES_PASSWORD`. No se sube a Git.
 2. Con Docker abierto: `docker compose up -d db`.
@@ -50,10 +50,10 @@ Por defecto la API lee los CSV; PostgreSQL es opcional ([postgresql.md](../archi
 
 ```bash
 set -a; source .env; set +a
-python -m sitewise.db.cargador --datos data/processed/sitewise_v03
+python -m sitewise.db.cargador --datos data/processed/sitewise_v04_candidata
 ```
 
-Para cargar la v04 candidata, cambia la carpeta por `data/processed/sitewise_v04_candidata`. Todavía no tiene `valores_app.csv`, así que el cargador usa `valores.csv`.
+Pasa siempre `--datos` con la v04 candidata: si no lo haces, el cargador usa por defecto la v03. Si la carpeta no tiene `valores_app.csv`, el cargador usa `valores.csv`.
 
 La carga borra y vuelve a crear las tablas en una sola transacción, así que se puede repetir. Hay que repetirla tras cada `git pull` que cambie los perfiles.
 
@@ -67,7 +67,7 @@ python -m apps.api.sitewise_api.main
 
 La API escucha en el puerto 8001 y no recarga sola: tras cambiar datos, párala y vuelve a lanzarla. Si el puerto está ocupado, usa `python -m uvicorn --app-dir apps/api sitewise_api.main:app --port 8002`.
 
-Para leer otra carpeta de datos con CSV, define `SITEWISE_DATA_DIR`.
+Para fijar la carpeta de datos con CSV (por ejemplo, la v04 candidata, para que no dependa de qué carpetas tengas), define `SITEWISE_DATA_DIR=data/processed/sitewise_v04_candidata`.
 
 ## 5. Comprobar que está bien
 
@@ -76,14 +76,14 @@ Abre `http://127.0.0.1:8001/health` (la dirección raíz `/` no tiene ruta y res
 | Versión de datos | `municipios` | `indicadores` | `observaciones` | `perfiles_version` |
 |---|---|---|---|---|
 | v04 candidata | 8.132 | 43 | 349.676 | v02 |
-| v03 | 8.132 | 36 | 292.752 | v02 |
+| v03 (solo si la fijas) | 8.132 | 36 | 292.752 | v02 |
 
 Debe indicar `datos_cargados: true` y el origen (`csv` o `postgresql`). Las cifras de la v03 se comprobaron en `/health`; las de la v04 son el recuento de su `valores.csv` (8.132 × 43). Las pruebas automáticas: `python -m pytest -q`.
 
 ## Pendiente de confirmar por Elena antes de fusionar
 
 - Canal y enlace del paquete de datos ya procesado, para quien no quiera ejecutar los notebooks.
-- Cómo se genera `valores_app.csv` para v04 y qué cifras debe mostrar `/health` con ella (aquí solo están las de v03).
-- Si v04 pasa a ser la versión de la demo, actualizar la frase de su README ("No sustituye v03") y la carpeta por defecto de la API.
+- Qué cifras debe mostrar `/health` con el `valores_app.csv` de la v04 (aquí solo está el recuento de su `valores.csv`).
+- Confirmar que la v04 candidata es la versión de la demo, actualizar la frase de su README ("No sustituye v03") y la carpeta por defecto del cargador de PostgreSQL, que sigue siendo la v03.
 - Tiempos de ejecución de los notebooks 01, 02 y 03.
 - Qué ficheros de `data/raw/` hay que pedir por Drive en cada versión (hoy solo se sabe de riesgos naturales y de v03).
