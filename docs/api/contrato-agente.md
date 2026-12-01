@@ -23,7 +23,7 @@ el agente).
 ## 2. Conexión
 
 - Protocolo: HTTP, solo `GET`, respuestas en JSON. Sin autenticación por ahora.
-- Dirección: variable de entorno `API_BASE_URL` (en `.env.example`: `http://localhost:8000`).
+- Dirección: variable de entorno `API_BASE_URL` (en `.env.example`: `http://127.0.0.1:8001`).
 - Documentación interactiva con todos los parámetros: `{API_BASE_URL}/docs`.
 - Códigos de municipio: código INE de **5 dígitos como texto** (`"01001"`, nunca `1001`).
 - Actividades de la demo: `centro_logistico` e `industria_agua` (se listan en `/actividades`).

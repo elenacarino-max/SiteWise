@@ -54,8 +54,8 @@ genera el [índice RAG](../../src/sitewise/rag/README.md). El cliente envía `pr
 `municipio`, `comparados`, `actividad` y `apetito`. El agente envía la consulta y el contexto
 recuperado a Groq.
 
-Los límites del asistente web son globales y configurables con `SITEWISE_ASISTENTE_POR_MINUTO` (3)
-y `SITEWISE_ASISTENTE_POR_DIA` (30 por día UTC). Las consultas reservan cuota incluso
+Los límites del asistente web son globales y configurables con `SITEWISE_ASISTENTE_POR_MINUTO` (15)
+y `SITEWISE_ASISTENTE_POR_DIA` (50 por día UTC). Las consultas reservan cuota incluso
 si el proveedor falla. El registro SQLite se guarda en `SITEWISE_ASISTENTE_DB`. En despliegue,
 monta esa ruta en un volumen persistente. Varios procesos en el mismo servidor pueden usar ese mismo
 archivo. Si se despliega en varios servidores, usa un almacén de cuotas compartido antes de escalar.
@@ -82,7 +82,7 @@ filtros territoriales. Si falta un indicador exigido, el apetito queda sin evalu
 indicador rebase su umbral. La interfaz muestra la cobertura conjunta de JRC T100 y Civio antes de
 aplicar los mínimos o los filtros de actividad.
 En el nivel 5 se conserva la advertencia sobre cobertura o aproximación sin excluir por ese indicador.
-Los umbrales y perfiles v01 están pendientes de validación del equipo.
+Los umbrales y los niveles orientativos por tipo de actividad (`configs/riesgos/apetito_riesgo_v01.csv` y `configs/riesgos/perfiles_apetito_v01.csv`) son la versión v01. El equipo aún no los ha validado.
 
 Las reglas (pesos, sentidos y mínimos de cada actividad) se leen de `configs/actividades/reglas_actividad.csv`.
 Para usar otro fichero, define `SITEWISE_REGLAS`. Se cargan al arrancar: si cambias el CSV, reinicia la API.
