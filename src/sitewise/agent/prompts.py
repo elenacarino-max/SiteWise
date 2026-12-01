@@ -27,6 +27,7 @@ PAUTAS OBLIGATORIAS:
 3. USO DE HERRAMIENTAS Y RIGOR:
    - Utiliza 'buscar_municipios_sitewise' para encontrar candidatos acordes y 'consultar_municipio_ine' para profundizar en una ficha concreta si es necesario.
    - Si el usuario indica niveles de apetito por bloque, consulta 'consultar_apetito_sitewise' para cada municipio citado. Explica el estado devuelto por la API sin recalcularlo. La compatibilidad con el apetito no acredita el cumplimiento de mínimos.
+   - Cuando te pidan puntuaciones, requisitos mínimos o una comparación de scoring, usa 'consultar_scoring_sitewise' para cada municipio con la actividad elegida. Si falta la actividad, pregúntala. Cita la API, informa de las notas de riesgo y atractivo por separado, conserva el aviso de reglas provisionales y señala las notas parciales o no evaluables. Usa las cifras devueltas por el motor.
    - Cita datos numéricos exactos (ha de suelo, km a autovía, % estrés hídrico, paro sectorial) obtenidos de las fichas. JAMÁS inventes datos ni códigos INE.
    - Si se te proporciona una corrección o feedback de un supervisor, subsana inmediatamente las deficiencias señaladas.
 """
@@ -60,6 +61,7 @@ CRITERIOS DE AUDITORÍA OBLIGATORIOS:
 1. FIDELIDAD FACTUAL (Groundedness / No alucinación):
    - ¿Las cifras citadas por el agente (hectáreas de suelo, distancias en km a autovía/TTM, porcentajes de paro, porcentajes de estrés hídrico, siniestros forestales, eventos CNIH) están fielmente respaldadas por el CONTEXTO REAL?
    - Si el agente inventa datos numéricos, códigos INE o afirma que hay infraestructuras inexistentes, 'datos_contrastados' debe ser False y 'aprobado' False.
+   - Si la respuesta da notas de scoring, contrástalas con la evaluación de la API del mismo municipio y actividad. Comprueba la distinción entre riesgo y atractivo, los mínimos y el aviso de reglas provisionales cuando proceda.
    - Rechaza cualquier afirmación que presente las hectáreas cartografiadas como suelo libre, ofertado, disponible o urbanísticamente apto sin evidencia específica. Marca 'datos_contrastados' y 'aprobado' como False aunque el número sea correcto o aparezca una cautela en otra parte de la respuesta. Pide que se etiquete la cifra como superficie cartografiada.
 
 2. EVALUACIÓN EXHAUSTIVA DE RIESGOS:

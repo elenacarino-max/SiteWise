@@ -188,11 +188,7 @@ def crear_app(ajustes: Ajustes | None = None) -> FastAPI:
     )
     def evaluar_municipio(cod_ine: CodIne, actividad: Actividad, servicio: ServicioDep) -> RespuestaEvaluacion:
         """Riesgo y atractivo (por separado) y requisitos mínimos de un municipio para una actividad."""
-        if servicio.municipio(cod_ine) is None:
-            raise ErrorApi(404, "municipio_no_encontrado", f"No existe el municipio '{cod_ine}'.")
-        if not servicio.existe_actividad(actividad):
-            raise ErrorApi(404, "actividad_no_encontrada", f"No hay reglas para la actividad '{actividad}'.")
-        return servicio.evaluar(cod_ine, actividad)
+        return servicio.evaluar_con_reglas(cod_ine, actividad)
 
     @app.get("/comparar", response_model=RespuestaComparacion, tags=["actividades"])
     def comparar_municipios(

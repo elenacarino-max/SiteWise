@@ -89,6 +89,16 @@ class ConsultarApetitoSchema(ConsultarMunicipioPorINESchema):
     socioeconomico: int = Field(0, ge=0, le=5)
 
 
+class ConsultarScoringSchema(ConsultarMunicipioPorINESchema):
+    """Identifica una evaluación del motor de SiteWise."""
+
+    actividad: str = Field(
+        ...,
+        pattern=r"^[a-z0-9][a-z0-9_-]{0,79}$",
+        description="Identificador de actividad de SiteWise, por ejemplo 'centro_logistico'.",
+    )
+
+
 # ==============================================================================
 # 2. ESQUEMA DE EVALUACIÓN Y AUDITORÍA DEL SUPERVISOR (LLM JUDGE)
 # ==============================================================================
@@ -150,6 +160,17 @@ class SiteWiseGraphState(TypedDict):
 # ==============================================================================
 
 AGENT_TOOLS_SCHEMA: list[dict[str, Any]] = [
+    {
+        "type": "function",
+        "function": {
+            "name": "consultar_scoring_sitewise",
+            "description": (
+                "Consulta las notas de riesgo y atractivo del motor de SiteWise para un municipio "
+                "y una actividad, junto con su cobertura, mínimos y estado de las reglas."
+            ),
+            "parameters": ConsultarScoringSchema.model_json_schema(),
+        },
+    },
     {
         "type": "function",
         "function": {
