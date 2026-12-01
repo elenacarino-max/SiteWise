@@ -68,7 +68,7 @@ export default function ConfiguracionInversion({ id, actividades, sector, activi
         {estado === 'cargando' ? 'Comprobando las actividades evaluables…' :
           estado === 'error' ? 'No se pudo conectar con la API de evaluación. Los datos municipales siguen disponibles.' :
           actividad && !evaluables.has(actividad) ? 'Evaluación aún no disponible para esta actividad.' :
-          aviso || 'Las notas dependen de la actividad elegida.'}
+          actividades.length === 0 && aviso ? aviso : 'Las notas dependen de la actividad elegida.'}
       </p>
     </div>
   )
