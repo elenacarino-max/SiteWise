@@ -27,6 +27,7 @@ from sitewise.agent.schemas import (
     ConsultarApetitoSchema,
     ConsultarMetodologiaSchema,
     ConsultarMunicipioPorINESchema,
+    ConsultarScoringSchema,
 )
 from sitewise.common.prompt_tracer import guardar_traza_prompt
 
@@ -57,10 +58,12 @@ class SiteWiseAnalyzer:
         model_name: str | None = None,
         retriever: "SiteWiseRetriever | None" = None,
         consultar_apetito: Callable[[str, dict[str, int]], dict] | None = None,
+        consultar_scoring: Callable[[str, str], dict] | None = None,
     ):
         self.client = Groq(api_key=os.getenv("GROQ_API_KEY"))
         self.model = model_name or os.getenv("GROQ_MODEL", "llama-3.1-8b-instant")
         self.consultar_apetito = consultar_apetito
+        self.consultar_scoring = consultar_scoring
         if retriever is not None:
             self.retriever = retriever
         else:
@@ -174,6 +177,37 @@ class SiteWiseAnalyzer:
         self.ultimos_datos_recuperados.append(fuente)
         return fuente
 
+    def tool_consultar_scoring(self, cod_ine: str, actividad: str) -> str:
+        """Lee la evaluación del motor y conserva sus motivos y cautelas."""
+        consulta = ConsultarScoringSchema(cod_ine=cod_ine, actividad=actividad)
+        ruta = f"/municipios/{consulta.cod_ine}/evaluacion/{consulta.actividad}"
+        try:
+            if self.consultar_scoring is not None:
+                datos = self.consultar_scoring(consulta.cod_ine, consulta.actividad)
+            else:
+                base = os.environ.get("API_BASE_URL", "http://127.0.0.1:8001").rstrip("/")
+                with urlopen(base + ruta, timeout=8) as respuesta:
+                    datos = json.load(respuesta)
+
+            evaluacion = datos["evaluacion"].copy()
+            # La revisión necesita las notas y su explicación, sin repetir el desglose de cada peso.
+            for dimension in ("riesgo", "atractivo"):
+                evaluacion[dimension] = {
+                    campo: evaluacion[dimension][campo]
+                    for campo in ("nota", "estado", "confianza", "motivo")
+                }
+            resumen = {
+                "municipio": datos["municipio"]["nombre"],
+                "evaluacion": evaluacion,
+                "aviso_alcance": datos["aviso_alcance"],
+            }
+        except (URLError, TimeoutError, ValueError, KeyError, TypeError):
+            return "No se pudo obtener el scoring de la API. Comprueba el municipio y la actividad."
+
+        fuente = f"Fuente: API SiteWise {ruta}\n{json.dumps(resumen, ensure_ascii=False)}"
+        self.ultimos_datos_recuperados.append(fuente)
+        return fuente
+
     @property
     def available_tools(self):
         return {
@@ -181,6 +215,7 @@ class SiteWiseAnalyzer:
             "consultar_municipio_ine": self.tool_consultar_municipio_ine,
             "consultar_metodologia_sitewise": self.tool_consultar_metodologia,
             "consultar_apetito_sitewise": self.tool_consultar_apetito,
+            "consultar_scoring_sitewise": self.tool_consultar_scoring,
         }
 
     @property
@@ -279,6 +314,8 @@ class SiteWiseAnalyzer:
                         validated_args = ConsultarMetodologiaSchema(**raw_args).model_dump()
                     elif function_name == "consultar_apetito_sitewise":
                         validated_args = ConsultarApetitoSchema(**raw_args).model_dump()
+                    elif function_name == "consultar_scoring_sitewise":
+                        validated_args = ConsultarScoringSchema(**raw_args).model_dump()
                     else:
                         validated_args = raw_args
 
