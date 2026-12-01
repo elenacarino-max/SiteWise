@@ -242,7 +242,7 @@ Lectura correcta: "Villaverde Alta tiene mayor atractivo y menor riesgo que Vall
        "unidad": "km", "estado": "cumple", "valor": 0.03, "aproximado": true,
        "aviso": "evaluado con un dato aproximado (estado: aproximado, nivel: eje_infraestructura)"}
     ],
-    "reglas_provisionales": true,
+    "reglas_provisionales": false,
     "version_reglas": "80f85bd9"
   }
 }
