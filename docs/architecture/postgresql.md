@@ -6,7 +6,7 @@ selecciona los CSV de la última entrega completa habilitada según el [arranque
 ## Cómo se usa
 
 1. Instalar el soporte: `python -m pip install -e ".[db]"`
-2. Arrancar la base de datos: `docker compose up -d` (usa las variables `POSTGRES_*` de `.env`).
+2. Arrancar la base de datos: `docker compose up -d db` (usa las variables `POSTGRES_*` de `.env`).
 3. Cargar el dataset. El cargador sustituye las tablas del esquema indicado en una transacción.
    Por defecto selecciona la misma entrega que la API en modo CSV: `SITEWISE_DATA_DIR` si se ha definido,
    o la entrega completa más reciente habilitada. Usa `valores_app.csv` cuando está disponible.

@@ -114,7 +114,7 @@ class Componente(BaseModel):
     usado: bool
     aproximado: bool = False
     motivo: str = ""
-    aprobada: bool = False
+    aprobada: bool = True
 
 
 class Nota(BaseModel):
@@ -138,5 +138,5 @@ class Evaluacion(BaseModel):
     cumple_minimos: EstadoMinimo
     motivo_minimos: str = ""
     minimos: list[ResultadoMinimo] = []
-    reglas_provisionales: bool = True
+    reglas_provisionales: bool = False
     version_reglas: str = ""

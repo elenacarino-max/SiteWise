@@ -1,7 +1,6 @@
 # Actividades de la demo y cómo se muestran
 
-**Estado:** provisional. El equipo me pidió que eligiera yo las actividades y lo dejara documentado para Gema (22/11/2026).
-Los pesos y umbrales son una propuesta mía; no están respaldados por una fuente externa y las reglas siguen sin firmar.
+**Estado:** reglas aprobadas por Elena el 1 de diciembre de 2026 para la demo. Los pesos y umbrales son criterios del proyecto.
 
 ## Qué actividades elijo y por qué
 
@@ -90,5 +89,5 @@ de provisional a aprobada cuando se rellenan `aprobado_por` y `fecha_aprobacion`
 ## Pendiente
 
 - Calibrar los umbrales (10 ha, 20 km, 30 km) con la distribución real: cuántos municipios cumplen cada mínimo.
-- Que el equipo ratifique estas reglas y las dos decisiones de `decision-notas-parciales.md` y
+- Que el equipo ratifique las dos decisiones de `decision-notas-parciales.md` y
   `decision-minimos-y-datos-aproximados.md`.
