@@ -3,6 +3,7 @@
 Los pesos y umbrales son criterios elegidos para la demo académica. Reflejan qué factores priorizamos para cada actividad y permiten comparar municipios con el mismo criterio. Por ejemplo, la demo da más importancia al acceso por autovía para un centro logístico y al estrés hídrico para una industria intensiva en agua.
 
 La puntuación es orientativa y sirve para identificar municipios que merecen un estudio más detallado. La viabilidad de una ubicación concreta requiere comprobar la parcela, su disponibilidad y las condiciones reales de acceso y suministro.
+**Estado:** reglas aprobadas por Elena el 1 de diciembre de 2026 para la demo. Los pesos y umbrales son criterios del proyecto.
 
 ## Qué actividades elijo y por qué
 
