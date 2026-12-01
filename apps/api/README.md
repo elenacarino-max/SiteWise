@@ -54,8 +54,8 @@ genera el [índice RAG](../../src/sitewise/rag/README.md). El cliente envía `pr
 `municipio`, `comparados`, `actividad` y `apetito`. El agente envía la consulta y el contexto
 recuperado a Groq.
 
-Los límites del asistente web son globales y configurables con `SITEWISE_ASISTENTE_POR_MINUTO` (3)
-y `SITEWISE_ASISTENTE_POR_DIA` (30 por día UTC). Las consultas reservan cuota incluso
+Los límites del asistente web son globales y configurables con `SITEWISE_ASISTENTE_POR_MINUTO` (15)
+y `SITEWISE_ASISTENTE_POR_DIA` (50 por día UTC). Las consultas reservan cuota incluso
 si el proveedor falla. El registro SQLite se guarda en `SITEWISE_ASISTENTE_DB`. En despliegue,
 monta esa ruta en un volumen persistente. Varios procesos en el mismo servidor pueden usar ese mismo
 archivo. Si se despliega en varios servidores, usa un almacén de cuotas compartido antes de escalar.
