@@ -1,5 +1,8 @@
 # Actividades de la demo y cómo se muestran
 
+Los pesos y umbrales son criterios elegidos para la demo académica. Reflejan qué factores priorizamos para cada actividad y permiten comparar municipios con el mismo criterio. Por ejemplo, la demo da más importancia al acceso por autovía para un centro logístico y al estrés hídrico para una industria intensiva en agua.
+
+La puntuación es orientativa y sirve para identificar municipios que merecen un estudio más detallado. La viabilidad de una ubicación concreta requiere comprobar la parcela, su disponibilidad y las condiciones reales de acceso y suministro.
 **Estado:** reglas aprobadas por Elena el 1 de diciembre de 2026 para la demo. Los pesos y umbrales son criterios del proyecto.
 
 ## Qué actividades elijo y por qué
@@ -68,8 +71,8 @@ Endpoints: `GET /actividades`, `GET /municipios/{cod_ine}/evaluacion/{actividad}
 | `reglas_provisionales` | `true` / `false` | Mientras sea `true`, indicar que las reglas no están aprobadas. |
 | `componentes` | lista | Explica la nota: valor, percentil, peso y por qué un dato no se usó. |
 
-Texto sugerido junto a cualquier nota: *«Valoración municipal preliminar. No garantiza la aptitud de una parcela;
-las distancias son rectas.»* (llega en `aviso_alcance`).
+El campo `aviso_alcance` muestra junto a la nota *«Evaluación orientativa a escala municipal.
+Esta evaluación no garantiza la aptitud de una parcela concreta. Las distancias se miden en línea recta.»*
 
 Un aviso importante: unos 4.400 municipios no tienen polígonos industriales en el catálogo
 (`sin_poligonos_en_catalogo`). Con un mínimo de suelo, esos municipios salen `no_evaluable`, no `no_cumple`.
