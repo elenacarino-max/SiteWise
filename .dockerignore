@@ -1,0 +1,12 @@
+**
+!pyproject.toml
+!README.md
+!src/
+!src/**
+!apps/
+!apps/api/
+!apps/api/sitewise_api/
+!apps/api/sitewise_api/**
+!apps/api/Dockerfile
+**/__pycache__
+**/.env*
