@@ -1,0 +1,11 @@
+bloque,id_indicador,nombre,unidad,operador,tipo,muy_bajo,bajo,moderado,alto,muy_alto
+hidrico,estres_hidrico_pct,Estrés hídrico,%,<=,valor,10,20,40,80,
+hidrico,agua_subterranea_mal_estado_cuantitativo_pct,Agua subterránea en mal estado cuantitativo,%,<=,valor,10,25,50,75,
+hidrico,agua_subterranea_mal_estado_quimico_pct,Agua subterránea en mal estado químico,%,<=,valor,10,25,50,75,
+natural,jrc_t100_area_positiva_pct,Superficie con peligrosidad de inundación T100,%,<=,percentil,20,40,60,80,
+natural,incendios_ge1ha_100km2_anio,Frecuencia histórica de incendios forestales,incendios/100 km²/año,<=,percentil,20,40,60,80,
+logistico,dist_recta_eje_autovia_km,Distancia a autovía,km,<=,valor,5,10,20,40,
+logistico,dist_recta_ttm_km,Distancia a terminal de mercancías,km,<=,valor,15,30,60,100,
+digital,cobertura_ftth_pct,Cobertura de fibra óptica,%,>=,valor,95,85,70,50,
+digital,cobertura_5g_pct,Cobertura 5G,%,>=,valor,95,85,70,50,
+socioeconomico,variacion_poblacion_pct,Variación anual de población,%,>=,valor,0,-1,-2,-5,

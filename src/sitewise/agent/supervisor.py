@@ -71,6 +71,8 @@ class SiteWiseSupervisor:
                 messages=messages,
                 response_format={"type": "json_object"},
                 temperature=0.0,
+                max_completion_tokens=800,
+                **({"reasoning_effort": "low"} if self.model.startswith("openai/gpt-oss-") else {}),
             )
             raw_json = completion.choices[0].message.content or "{}"
             parsed = json.loads(raw_json)
@@ -103,6 +105,7 @@ class SiteWiseSupervisor:
                 analisis_riesgos_adecuado=False,
                 analisis_logistica_adecuado=False,
                 feedback_mejora=f"No verificado: Error al validar o decodificar el veredicto del juez ({ve}). La recomendación debe ser auditada nuevamente.",
+                fallo_tecnico=True,
             )
         except Exception as e:  # noqa: BLE001
             logger.error("Error en llamada a Groq desde el supervisor: %s", e)
@@ -119,7 +122,8 @@ class SiteWiseSupervisor:
                 datos_contrastados=False,
                 analisis_riesgos_adecuado=False,
                 analisis_logistica_adecuado=False,
-                feedback_mejora=f"No verificado: Fallo técnico en la comunicación con el modelo juez ({e}). No se puede dar por aprobada la recomendación.",
+                feedback_mejora="No verificado: El modelo supervisor no pudo completar la revisión.",
+                fallo_tecnico=True,
             )
 
 

@@ -7,11 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from sitewise.db.perfiles import DIRECTORIO_POR_DEFECTO as PERFILES_POR_DEFECTO
-
-# El diccionario del dataset escribe a veces "sidewise" (con d) por una errata.
-# Pruebo las dos carpetas y me quedo con la primera que exista.
-CANDIDATAS = ("data/processed/sitewise_v03", "data/processed/sidewise_v03")
-
+from sitewise.db.repositorio import directorio_csv_desde_entorno
 
 # Las reglas por actividad (pesos y mínimos) las aprueba el equipo; yo solo leo el fichero.
 REGLAS_POR_DEFECTO = Path("configs/actividades/reglas_actividad.csv")
@@ -37,7 +33,7 @@ class Ajustes:
         SITEWISE_DATABASE_URL -> (opcional) si la defino, leo los datos de PostgreSQL en vez de los CSV
         SITEWISE_DB_SCHEMA    -> (opcional) esquema de PostgreSQL, por defecto "public"
         SITEWISE_PERFILES_DIR -> (opcional) carpeta con los CSV de perfiles, por defecto data/reference
-        Si no las defino, uso las rutas por defecto (la primera carpeta de datos que exista).
+        Si no defino SITEWISE_DATA_DIR, uso la última entrega completa habilitada.
         """
         reglas = Path(os.environ.get("SITEWISE_REGLAS") or REGLAS_POR_DEFECTO)
         base = {
@@ -45,10 +41,4 @@ class Ajustes:
             "esquema_base_datos": os.environ.get("SITEWISE_DB_SCHEMA") or "public",
             "directorio_perfiles": Path(os.environ.get("SITEWISE_PERFILES_DIR") or PERFILES_POR_DEFECTO),
         }
-        indicada = os.environ.get("SITEWISE_DATA_DIR")
-        if indicada:
-            return cls(Path(indicada), reglas, **base)
-        for candidata in CANDIDATAS:
-            if Path(candidata).is_dir():
-                return cls(Path(candidata), reglas, **base)
-        return cls(Path(CANDIDATAS[0]), reglas, **base)  # no existe aún: la API avisará con un 503
+        return cls(directorio_csv_desde_entorno(), reglas, **base)

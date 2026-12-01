@@ -5,18 +5,83 @@ para el sistema RAG de SiteWise.
 
 import logging
 import os
+from pathlib import Path
 from typing import Any
 
 import pandas as pd
 
+from sitewise.db.perfiles import DIRECTORIO_POR_DEFECTO, ErrorPerfiles, leer_perfiles
+from sitewise.db.repositorio import directorio_csv_desde_entorno, fichero_valores, sin_acentos
+from sitewise.scoring.calidad import es_aproximado, motivo_no_utilizable
+
 logger = logging.getLogger(__name__)
+
+RIESGOS_NATURALES = (
+    ("jrc_t10_area_positiva_pct", "JRC superficie inundable T10", "%"),
+    ("jrc_t100_area_positiva_pct", "JRC superficie inundable T100", "%"),
+    ("jrc_t100_profundidad_positiva_media_m", "JRC profundidad media en superficie inundable T100", " m"),
+    ("miteco_t100_area_pct", "MITECO superficie inundable T100", "%"),
+    ("incendios_ge1ha_registrados_2002_2021_n", "Civio 2002–2021, incendios de al menos 1 ha", ""),
+    ("incendios_ge1ha_100km2_anio", "Civio 2002–2021, frecuencia de incendios de al menos 1 ha", " incendios/100 km²/año"),
+    ("superficie_incendios_origen_2002_2021_ha", "Civio 2002–2021, superficie de incendios por municipio de origen", " ha"),
+)
 
 
 class SiteWiseLoader:
     """Cargador de datos municipales y documentación técnica para SiteWise."""
 
-    def __init__(self, data_path: str = "data/processed/sitewise_v03"):
-        self.data_path = data_path
+    def __init__(self, data_path: str | Path | None = None, perfiles_dir: str | Path | None = None):
+        self.data_path = Path(data_path) if data_path is not None else directorio_csv_desde_entorno()
+        self.perfiles_dir = (
+            Path(perfiles_dir) if perfiles_dir is not None
+            else Path(os.environ.get("SITEWISE_PERFILES_DIR") or DIRECTORIO_POR_DEFECTO)
+        )
+
+    def _perfiles(self, codigos: pd.Series) -> dict[str, dict]:
+        perfiles = leer_perfiles(self.perfiles_dir)
+        if perfiles is None:
+            return {}
+        municipios, definiciones = perfiles
+        if not municipios["cod_ine"].is_unique or not definiciones["cluster"].is_unique:
+            raise ErrorPerfiles("Hay códigos INE o definiciones de clúster duplicados.")
+        desconocidos = set(municipios["cod_ine"]) - set(codigos)
+        if desconocidos:
+            raise ErrorPerfiles(
+                f"{len(desconocidos)} municipios con perfil no están en el extracto municipal del RAG."
+            )
+        descripciones = definiciones.set_index("cluster")["descripcion"]
+        salida = {}
+        for fila in municipios.itertuples(index=False):
+            perfil = {"cluster": str(int(fila.cluster)), "perfil_atipico": bool(int(fila.es_atipico))}
+            for clave, valor in (
+                ("perfil_nombre", fila.cluster_perfil),
+                ("perfil_version", fila.version_modelo),
+                ("perfil_descripcion", descripciones.get(fila.cluster)),
+            ):
+                if pd.notna(valor):
+                    perfil[clave] = str(valor)
+            salida[fila.cod_ine] = perfil
+        return salida
+
+    def _riesgos_naturales(self, row: pd.Series) -> str:
+        indicadores = []
+        for clave, nombre, unidad in RIESGOS_NATURALES:
+            if clave not in row:
+                continue
+            valor = row[clave]
+            estado = row.get(f"estado__{clave}")
+            origen = row.get(f"nivel_origen__{clave}")
+            estado = str(estado) if pd.notna(estado) else None
+            origen = str(origen) if pd.notna(origen) else None
+            numero = float(valor) if pd.notna(valor) else None
+            if motivo_no_utilizable(numero, estado, origen):
+                indicadores.append(f"{nombre}: dato no disponible")
+                continue
+            aproximado = " (aproximado)" if es_aproximado(estado, origen) else ""
+            indicadores.append(f"{nombre}: {self._fmt(numero, unidad, 3)}{aproximado}")
+        if not indicadores:
+            return ""
+        return "RIESGOS NATURALES: " + "; ".join(indicadores) + ".\n"
 
     @staticmethod
     def _clasificar_nivel(
@@ -43,17 +108,28 @@ class SiteWiseLoader:
             return f"{round(val)}{sufijo}"
         return f"{val}{sufijo}"
 
-    def _construir_ficha_municipio(self, row: pd.Series) -> dict[str, Any]:
+    def _construir_ficha_municipio(self, row: pd.Series, perfil: dict | None = None) -> dict[str, Any]:
         """Transforma una fila del dataset en una ficha textual rica y sus metadatos."""
         cod_ine = str(row.get("cod_ine", "N/D"))
         nombre = str(row.get("nombre", "Desconocido"))
         provincia = str(row.get("provincia", "Desconocida"))
         ccaa = str(row.get("ccaa", "Desconocida"))
 
-        cluster_val = row.get("cluster_perfil", row.get("cluster", None))
+        cluster_val = row.get("cluster", row.get("cluster_perfil"))
         cluster_str = str(cluster_val) if pd.notna(cluster_val) else "Pendiente de asignar"
-        linea_cluster = (
-            f" | Perfil de clúster: {cluster_str}" if pd.notna(cluster_val) else ""
+        linea_cluster = f" | Perfil de clúster: {cluster_str}" if pd.notna(cluster_val) else ""
+        if perfil:
+            cluster_str = perfil["cluster"]
+            nombre_perfil = perfil.get("perfil_nombre", "")
+            version = perfil.get("perfil_version", "")
+            perfil_texto = ", ".join(filter(None, [f"clúster {cluster_str}", nombre_perfil, version]))
+            linea_cluster = f" | Perfil territorial: {perfil_texto}"
+            if perfil["perfil_atipico"]:
+                linea_cluster += " (municipio atípico dentro del perfil)"
+        descripcion_perfil = perfil.get("perfil_descripcion") if perfil else None
+        nota_perfil = (
+            f"\nDescripción del grupo, no del municipio individual: {descripcion_perfil}"
+            if descripcion_perfil else ""
         )
 
         pob = (
@@ -121,6 +197,8 @@ class SiteWiseLoader:
         agotamiento = row.get("agotamiento_hidrico_pct")
         sub_cuant = row.get("agua_subterranea_mal_estado_cuantitativo_pct")
         sub_quim = row.get("agua_subterranea_mal_estado_quimico_pct")
+        estimado_agua = str(row.get("estimado_app__agua_subterranea_mal_estado_cuantitativo_pct")).lower() == "true"
+        nota_estimacion = " (estimación geográfica mediante cinco municipios vecinos; no acredita suministro)" if estimado_agua else ""
 
         nivel_riesgo_hidrico = self._clasificar_nivel(
             estres,
@@ -139,6 +217,7 @@ class SiteWiseLoader:
 
         text_content = (
             f"PERFIL MUNICIPAL DE {nombre.upper()} (INE: {cod_ine}) | Provincia: {provincia} | CCAA: {ccaa}{linea_cluster}.\n"
+            f"{self._riesgos_naturales(row)}"
             f"1. DEMOGRAFÍA Y TERRITORIO: Municipio con {self._fmt(pob, ' habitantes', 0)} en una superficie de {self._fmt(superficie, ' km²')}, "
             f"clasificado como {perfil_urbano} ({self._fmt(densidad, ' hab/km²')}). Presenta {tendencia_pob} ({self._fmt(var_pob, '%')}).\n"
             f"2. EMPLEO Y MERCADO LABORAL: Registra {self._fmt(paro_tot, ' personas desempleadas', 0)} (variación interanual del {self._fmt(var_paro, '%')}) "
@@ -150,10 +229,13 @@ class SiteWiseLoader:
             f"4. CONECTIVIDAD Y SUMINISTRO ELÉCTRICO: Cobertura de fibra FTTH del {self._fmt(ftth, '%')}, velocidad 1 Gbps del {self._fmt(c_1gbps, '%')} "
             f"y cobertura móvil 5G del {self._fmt(c_5g, '%')}. Calidad de red eléctrica provincial (2021): TIEPI de {self._fmt(tiepi, ' horas', 2)} y NIEPI de {self._fmt(niepi, '', 2)}.\n"
             f"5. RIESGOS AMBIENTALES E HÍDRICOS: Situación de {nivel_riesgo_hidrico} ({self._fmt(estres, '%')}) y agotamiento hídrico del {self._fmt(agotamiento, '%')}. "
-            f"Aguas subterráneas en mal estado: {self._fmt(sub_cuant, '%')} cuantitativo y {self._fmt(sub_quim, '%')} químico. "
-            f"Histórico de riesgos: {self._fmt(incendios_n, ' siniestros forestales', 0)} (2006-2015, {self._fmt(ha_quemadas, ' ha')} afectadas) "
-            f"y {self._fmt(eventos_cnih, ' eventos extremos CNIH', 0)} (2000-2023, último en {self._fmt(ultimo_cnih, '', 0)}).\n"
+            f"Aguas subterráneas en mal estado: {self._fmt(sub_cuant, '%')} cuantitativo{nota_estimacion} y {self._fmt(sub_quim, '%')} químico. "
+            f"Serie EGIF 2006–2015: {self._fmt(incendios_n, ' siniestros forestales', 0)} "
+            f"y {self._fmt(ha_quemadas, ' ha')} afectadas. EGIF y Civio usan periodos y criterios distintos. "
+            f"Serie CNIH 2000–2023: {self._fmt(eventos_cnih, ' eventos extremos', 0)} "
+            f"(último en {self._fmt(ultimo_cnih, '', 0)}).\n"
             f"6. POTENCIAL ENERGÉTICO RENOVABLE: Irradiación solar GHI de {self._fmt(ghi, ' kWh/m²/año', 0)} y velocidad media del viento a 100m de {self._fmt(viento, ' m/s', 2)}."
+            f"{nota_perfil}"
         )
 
         raw_metadata = {
@@ -170,19 +252,35 @@ class SiteWiseLoader:
             "cobertura_ftth_pct": float(ftth) if pd.notna(ftth) else -1.0,
             "irradiacion_ghi": float(ghi) if pd.notna(ghi) else -1.0,
         }
+        if perfil:
+            raw_metadata.update(perfil)
+            if nombre_perfil:
+                raw_metadata["perfil_busqueda"] = sin_acentos(nombre_perfil)
 
         return {"content": text_content, "metadata": raw_metadata}
 
-    def load_csv_municipalities(self, filename: str = "dataset_municipal.csv") -> list[dict[str, Any]]:
+    def load_csv_municipalities(self, filename: str | None = None) -> list[dict[str, Any]]:
         """Lee el CSV municipal y genera fichas descriptivas estructuradas."""
-        file_path = os.path.join(self.data_path, filename)
-        if not os.path.exists(file_path):
-            logger.warning("No se encontró el archivo en %s.", file_path)
-            return []
+        if filename is None:
+            filename = (
+                "dataset_municipal_app.csv"
+                if fichero_valores(self.data_path).name == "valores_app.csv"
+                else "dataset_municipal.csv"
+            )
+        file_path = self.data_path / filename
 
         df = pd.read_csv(file_path, dtype={"cod_ine": str, "cod_provincia": str})
-        documents = [self._construir_ficha_municipio(row) for _, row in df.iterrows()]
-        logger.info("Se han procesado %d fichas municipales desde %s.", len(documents), filename)
+        if df.empty:
+            raise ValueError(f"El CSV municipal está vacío: {file_path}")
+        df["cod_ine"] = df["cod_ine"].str.strip().str.zfill(5)
+        perfiles = self._perfiles(df["cod_ine"])
+        documents = [
+            self._construir_ficha_municipio(row, perfiles.get(row["cod_ine"]))
+            for _, row in df.iterrows()
+        ]
+        for documento in documents:
+            documento["metadata"]["source"] = file_path.as_posix()
+        logger.info("Se han procesado %d fichas municipales desde %s.", len(documents), file_path)
         return documents
 
     def load_markdown_docs(self, docs_dir: str = "docs/") -> list[dict[str, Any]]:
@@ -193,7 +291,7 @@ class SiteWiseLoader:
         if not os.path.exists(docs_dir):
             return documents
 
-        carpetas_excluidas = {"planning", ".git", "__pycache__"}
+        carpetas_excluidas = {"archivo", "planning", ".git", "__pycache__"}
         archivos_excluidos = {"plan_equipo.md", "README-HELEN.md"}
 
         for root, _, files in os.walk(docs_dir):
@@ -219,7 +317,7 @@ class SiteWiseLoader:
         return documents
 
     def load_all(
-        self, csv_filename: str = "dataset_municipal.csv", docs_dir: str = "docs/"
+        self, csv_filename: str | None = None, docs_dir: str = "docs/"
     ) -> list[dict[str, Any]]:
         """Carga conjunta de fichas municipales y documentación técnica."""
         return self.load_csv_municipalities(csv_filename) + self.load_markdown_docs(docs_dir)

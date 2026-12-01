@@ -1,8 +1,12 @@
 import { useMemo, useRef, useState } from 'react'
+import type { FormEvent } from 'react'
 import ConfiguracionInversion from './ConfiguracionInversion'
+import { ConfiguracionApetito, DetalleApetito, ResumenApetito } from './ApetitoRiesgo'
+import { consultaApetito } from './apetito'
+import type { NivelesApetito, VistaApetito } from './apetito'
 import EvaluacionMunicipal from './EvaluacionMunicipal'
-import { useApiSitewise, useFichaMunicipal } from './useApiSitewise'
-import type { ActividadesApi, ComparacionApi, EvaluacionApi, MapaActividadApi } from './useApiSitewise'
+import { preguntarAsistente, useApiSitewise, useFichaMunicipal } from './useApiSitewise'
+import type { ActividadesApi, ComparacionApi, EvaluacionApi, MapaActividadApi, RespuestaAsistente } from './useApiSitewise'
 import { adaptarFicha, formatearIndicador, useIndicadores } from './useIndicadores'
 import type { DatosIndicadores } from './useIndicadores'
 import gruposIndicadores from './gruposIndicadores.json'
@@ -93,12 +97,40 @@ function App() {
   const [seccion, setSeccion] = useState('Explorar')
   const [busqueda, setBusqueda] = useState('')
   const [preguntaAsistente, setPreguntaAsistente] = useState('')
+  const [enviandoAsistente, setEnviandoAsistente] = useState(false)
+  const [respuestaAsistente, setRespuestaAsistente] = useState<RespuestaAsistente | null>(null)
+  const [errorAsistente, setErrorAsistente] = useState('')
   const campoPreguntaAsistente = useRef<HTMLTextAreaElement>(null)
   const [municipio, setMunicipio] = useState<Municipio | null>(null)
   const [comparados, setComparados] = useState<Municipio[]>([])
   const [aviso, setAviso] = useState('')
   const [capaId, setCapaId] = useState('suelo_industrial_cartografiado_ha')
   const [actividad, setActividad] = useState('')
+  const [nivelesApetito, setNivelesApetito] = useState<NivelesApetito>({})
+  async function enviarPregunta(evento: FormEvent<HTMLFormElement>) {
+    evento.preventDefault()
+    const pregunta = preguntaAsistente.trim()
+    if (!pregunta || enviandoAsistente) return
+    setEnviandoAsistente(true)
+    setRespuestaAsistente(null)
+    setErrorAsistente('')
+    try {
+      setRespuestaAsistente(await preguntarAsistente({
+        pregunta,
+        municipio: municipio?.cod_ine,
+        comparados: comparados.map((item) => item.cod_ine),
+        actividad: actividad || undefined,
+        apetito: nivelesApetito,
+      }))
+    } catch (error) {
+      setErrorAsistente(error instanceof Error && error.name !== 'TimeoutError' && !(error instanceof TypeError)
+        ? error.message : 'El asistente no respondió a tiempo o no está disponible. Inténtalo de nuevo.')
+    } finally {
+      setEnviandoAsistente(false)
+    }
+  }
+  const [vistaApetito, setVistaApetito] = useState<VistaApetito>('compatibles')
+  const consultaRiesgo = consultaApetito(nivelesApetito, vistaApetito)
   const actividadesApi = useApiSitewise<ActividadesApi>('/actividades')
   const fichaApi = useFichaMunicipal(seccion !== 'Comparar' ? municipio?.cod_ine : undefined)
   const seleccionComparada = seccion === 'Comparar' ? comparados : []
@@ -120,11 +152,17 @@ function App() {
   )
   const capaMapa = capasMapa.find((capa) => capa.id === capaId) ?? capasMapa[0]
   const mapaActividadApi = useApiSitewise<MapaActividadApi>(
-    seccion === 'Explorar' && capaMapa.dimension && actividad
-      ? `/actividades/${encodeURIComponent(actividad)}/mapa` : null,
+    seccion === 'Explorar' && (capaMapa.dimension || consultaRiesgo) && actividad
+      ? `/actividades/${encodeURIComponent(actividad)}/mapa?${consultaRiesgo}` : null,
   )
   const filasMapa = mapaActividadApi.datos?.filas
   const puntuacionesMapa = useMemo(() => new Map(filasMapa?.map((fila) => [fila.cod_ine, fila])), [filasMapa])
+  const mapaFiltrado = Boolean(consultaRiesgo && actividad)
+  const contornosMapa = useMemo(() => {
+    if (!mapaFiltrado || !datos) return datos
+    return { ...datos, features: datos.features.filter((f) =>
+      puntuacionesMapa.has(String(f.properties.cod_ine).padStart(5, '0'))) }
+  }, [datos, mapaFiltrado, puntuacionesMapa])
   const { datos: tablaIndicadores, error: errorIndicadores } = useIndicadores(
     Boolean(municipio || comparados.length || capaMapa.cortes),
   )
@@ -257,6 +295,9 @@ function App() {
               <span className="flecha-desplegable"><Icono nombre="desplegar" /></span>
             </summary>
             {selectorActividad('actividad-explorar')}
+            <ConfiguracionApetito id="apetito-explorar" niveles={nivelesApetito} vista={vistaApetito}
+              onNiveles={setNivelesApetito} onVista={setVistaApetito} />
+            {consultaRiesgo && !actividad && <p className="nota-actividad">Selecciona una actividad para aplicar el filtro al mapa y sus requisitos mínimos.</p>}
           </details>
 
           {seccion === 'Explorar' && (
@@ -333,7 +374,11 @@ function App() {
                     </div>
                   )}
                 </div>
-                <MapaMunicipios datos={datos} error={error} codigoSeleccionado={municipio?.cod_ine}
+                {mapaFiltrado && mapaActividadApi.estado === 'cargando' && <p role="status">Filtrando municipios…</p>}
+                {mapaFiltrado && mapaActividadApi.estado === 'error' && <p role="alert">No se pudo aplicar el filtro al mapa.</p>}
+                <ResumenApetito resumen={mapaActividadApi.datos?.resumen_apetito} />
+                <MapaMunicipios key={mapaFiltrado ? `${actividad}:${consultaRiesgo}:${mapaActividadApi.estado}` : 'sin-filtro'}
+                  datos={contornosMapa} error={error} codigoSeleccionado={municipio?.cod_ine}
                   capa={capaMapa} indicadores={tablaIndicadores} puntuaciones={puntuacionesMapa}
                   onSeleccionar={previsualizar} />
               </div>
@@ -393,16 +438,26 @@ function App() {
                   Asistente SiteWise
                   <span className="flecha-desplegable"><Icono nombre="desplegar" /></span>
                 </summary>
-                <div className="campo-asistente">
+                <form className="campo-asistente" onSubmit={enviarPregunta}>
                   <p>{municipio ? `Municipio seleccionado: ${municipio.nombre}` : 'Sin municipio seleccionado'}</p>
                   <label htmlFor="pregunta-asistente">Tu pregunta</label>
-                  <textarea id="pregunta-asistente" name="pregunta" rows={3}
+                  <textarea id="pregunta-asistente" name="pregunta" rows={3} required maxLength={2000}
                     ref={campoPreguntaAsistente}
+                    disabled={enviandoAsistente}
                     value={preguntaAsistente} onChange={(evento) => setPreguntaAsistente(evento.target.value)}
                     aria-describedby="estado-envio-asistente" />
-                  <p id="estado-envio-asistente">Puedes preparar tu pregunta. El envío aún no está disponible.</p>
-                  <button type="button" disabled>Enviar</button>
-                </div>
+                  <p id="estado-envio-asistente">Al enviar, la consulta y el contexto recuperado se procesan en Groq.</p>
+                  <button type="submit" disabled={!preguntaAsistente.trim() || enviandoAsistente}>Enviar</button>
+                  {enviandoAsistente && <p role="status">Consultando fuentes y revisando la respuesta…</p>}
+                  {errorAsistente && <p role="alert">{errorAsistente}</p>}
+                  {respuestaAsistente && (
+                    <section className="respuesta-asistente" aria-label="Respuesta del asistente" aria-live="polite">
+                      <p>{respuestaAsistente.aviso ?? (respuestaAsistente.aprobada
+                        ? 'Revisión del supervisor completada.' : 'Respuesta con observaciones pendientes de revisión.')}</p>
+                      <div>{respuestaAsistente.respuesta}</div>
+                    </section>
+                  )}
+                </form>
                 <ul className="preguntas-asistente" role="list" aria-label="Preguntas de ejemplo">
                   {[
                     municipio
@@ -416,7 +471,7 @@ function App() {
                       : '¿Qué me dice el perfil territorial de un municipio?',
                   ].filter((pregunta) => pregunta !== false).map((pregunta) => (
                     <li key={pregunta}>
-                      <button type="button" onClick={() => {
+                      <button type="button" disabled={enviandoAsistente} onClick={() => {
                         setPreguntaAsistente(pregunta)
                         campoPreguntaAsistente.current?.focus()
                       }}>
@@ -498,6 +553,7 @@ function App() {
                     </>
                   )}
                 </section>
+                <DetalleApetito codigo={municipio.cod_ine} consulta={consultaRiesgo} />
                 {datosFicha && (
                   <>
                     <div className="panel-indicadores">
@@ -670,6 +726,12 @@ function App() {
                 </table>
               </div>
               <p className="nota-pequena">La selección se conserva mientras navegas y se borra al recargar la página.</p>
+              {consultaRiesgo && comparados.map((item) => (
+                <div key={item.cod_ine}>
+                  <h3>{item.nombre}</h3>
+                  <DetalleApetito codigo={item.cod_ine} consulta={consultaRiesgo} />
+                </div>
+              ))}
             </section>
           ))}
           {seccion === 'Ranking' && (
@@ -678,8 +740,10 @@ function App() {
                 <h2 id="titulo-ranking">Ranking por actividad</h2>
               </div>
               {selectorActividad('actividad-ranking')}
+              <ConfiguracionApetito id="apetito-ranking" niveles={nivelesApetito} vista={vistaApetito}
+                onNiveles={setNivelesApetito} onVista={setVistaApetito} />
               {actividad ? (
-                <RankingActividad key={actividad} actividad={actividad} onVerFicha={seleccionar}
+                <RankingActividad key={actividad + consultaRiesgo} actividad={actividad} consultaRiesgo={consultaRiesgo} onVerFicha={seleccionar}
                   onComparar={agregar} estaGuardado={estaGuardado} comparacionLlena={comparados.length >= 3} />
               ) : (
                 <p className="nota-pequena">Elige una actividad para consultar el ranking.</p>

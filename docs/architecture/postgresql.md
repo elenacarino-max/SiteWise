@@ -1,23 +1,27 @@
 # PostgreSQL como origen de datos (opcional)
 
-La API puede leer los datos de PostgreSQL en vez de los CSV. Es opcional: si no se configura nada,
-sigue leyendo los CSV de `data/processed/sitewise_v03`.
+La API puede leer los datos de PostgreSQL en vez de los CSV. Si no se configura una conexión,
+selecciona los CSV de la última entrega completa habilitada según el [arranque de la API](../../apps/api/README.md).
 
 ## Cómo se usa
 
 1. Instalar el soporte: `python -m pip install -e ".[db]"`
 2. Arrancar la base de datos: `docker compose up -d` (usa las variables `POSTGRES_*` de `.env`).
-3. Cargar el dataset (borra y vuelve a crear las tres tablas, así que se puede repetir; usa
-   `valores_app.csv` si existe y, si no, `valores.csv`, igual que la API con los CSV):
+3. Cargar el dataset. El cargador sustituye las tablas del esquema indicado en una transacción.
+   Por defecto selecciona la misma entrega que la API en modo CSV: `SITEWISE_DATA_DIR` si se ha definido,
+   o la entrega completa más reciente habilitada. Usa `valores_app.csv` cuando está disponible.
 
    ```
-   python -m sitewise.db.cargador --datos data/processed/sitewise_v03
+   python -m sitewise.db.cargador
    ```
 
-4. Arrancar la API apuntando a la base:
+   Usa `--datos RUTA` para cargar explícitamente otra entrega.
+
+4. Arrancar la API apuntando a la base en PowerShell:
 
    ```
-   SITEWISE_DATABASE_URL=postgresql://USUARIO:CLAVE@127.0.0.1:5432/sitewise uvicorn sitewise_api.main:app
+   $env:SITEWISE_DATABASE_URL = 'postgresql://USUARIO:CLAVE@127.0.0.1:5432/sitewise'
+   python -m apps.api.sitewise_api.main
    ```
 
    `GET /health` muestra `"origen": "postgresql"` (o `"csv"`).
