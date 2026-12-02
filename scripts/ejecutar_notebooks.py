@@ -4,8 +4,9 @@ import sys
 import tempfile
 from pathlib import Path
 
-START_FROM = None #"01A_revision_riesgos_naturales.ipynb"
+START_FROM = None  # "01A_revision_riesgos_naturales.ipynb"
 TIMEOUT_SECONDS = 1800
+PREPARAR_AGUA_SCRIPT = "preparar_agua_app.py"
 
 
 def natural_sort_key(path: Path):
@@ -13,8 +14,27 @@ def natural_sort_key(path: Path):
     return [int(p) if p.isdigit() else p for p in parts]
 
 
+def run_preparar_agua(scripts_dir: Path, repo_root: Path) -> int:
+    script_path = scripts_dir / PREPARAR_AGUA_SCRIPT
+    if not script_path.exists():
+        print(f"\nError: no se encontró {script_path}")
+        return 1
+
+    print(f"\nEjecutando {PREPARAR_AGUA_SCRIPT}...")
+    result = subprocess.run([sys.executable, str(script_path)], cwd=repo_root)
+    if result.returncode != 0:
+        print(
+            f"\nError al ejecutar {PREPARAR_AGUA_SCRIPT} (código {result.returncode}). Deteniendo."
+        )
+        return result.returncode
+
+    print(f"{PREPARAR_AGUA_SCRIPT} ejecutado correctamente.")
+    return 0
+
+
 def main() -> int:
     repo_root = Path(__file__).resolve().parent.parent
+    scripts_dir = Path(__file__).resolve().parent
     notebooks_dir = repo_root / "notebooks"
 
     notebooks = sorted(notebooks_dir.glob("*.ipynb"), key=natural_sort_key)
@@ -56,6 +76,11 @@ def main() -> int:
                 return result.returncode
 
     print("\nTodos los notebooks se ejecutaron correctamente sin modificar los archivos originales.")
+
+    agua_rc = run_preparar_agua(scripts_dir, repo_root)
+    if agua_rc != 0:
+        return agua_rc
+
     return 0
 
 
