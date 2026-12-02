@@ -27,6 +27,7 @@ agent = [
     "langchain-text-splitters>=1.1",
     "sentence-transformers>=6.3",
     "chromadb>=1.5",
+    "reportlab>=4.0",
 ]
 api = [
     "fastapi>=0.115",
