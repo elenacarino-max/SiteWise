@@ -21,7 +21,7 @@ def run_preparar_agua(scripts_dir: Path, repo_root: Path) -> int:
         return 1
 
     print(f"\nEjecutando {PREPARAR_AGUA_SCRIPT}...")
-    result = subprocess.run([sys.executable, str(script_path)], cwd=repo_root)
+    result = subprocess.run([sys.executable, str(script_path)], check=False, cwd=repo_root)
     if result.returncode != 0:
         print(
             f"\nError al ejecutar {PREPARAR_AGUA_SCRIPT} (código {result.returncode}). Deteniendo."
@@ -70,7 +70,7 @@ def main() -> int:
                 f"--ExecutePreprocessor.timeout={TIMEOUT_SECONDS}",
                 nb.name,
             ]
-            result = subprocess.run(cmd, cwd=notebooks_dir)
+            result = subprocess.run(cmd, check=False, cwd=notebooks_dir)
             if result.returncode != 0:
                 print(f"\nError al ejecutar {nb.name} (código {result.returncode}). Deteniendo.")
                 return result.returncode
