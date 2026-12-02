@@ -1,33 +1,51 @@
 """
-Módulo agent_graph.py: Orquestación multi-agente supervisada con LangGraph.
-Implementa el ciclo de recomendación, auditoría con LLM Judge y feedback reflexivo.
+Módulo agent_graph.py: Orquestación multi-agente supervisada con LangGraph
+y exportación opcional a PDF mediante SiteWiseReportWritter.
 """
 
 import logging
+from pathlib import Path
 from typing import Any
 
+import pandas as pd
 from langgraph.graph import END, START, StateGraph
 
 from sitewise.agent.analyzer import ErrorModeloAnalista, SiteWiseAgentDirect
 from sitewise.agent.schemas import SiteWiseGraphState
 from sitewise.agent.supervisor import SiteWiseSupervisor
+from sitewise.common.writter import ErrorExportacionPDF, SiteWiseReportWritter
 
 logger = logging.getLogger(__name__)
 
 
+def formatear_tabla_entrada(tabla: str | pd.DataFrame | list[dict[str, Any]] | None) -> str:
+    """Convierte datos tabulados en texto Markdown legible para el analista y el supervisor."""
+    if tabla is None:
+        return ""
+    if isinstance(tabla, pd.DataFrame):
+        return "" if tabla.empty else tabla.to_markdown(index=False)
+    if isinstance(tabla, list):
+        return "" if not tabla else pd.DataFrame(tabla).to_markdown(index=False)
+    return tabla.strip()
+
+
 class SiteWiseGraphOrchestrator:
-    """Orquestador LangGraph que integra el Agente Analista y el LLM Judge."""
+    """Orquestador LangGraph que integra Analista, Supervisor y exportador PDF."""
 
     def __init__(
         self,
         analyst_agent: SiteWiseAgentDirect | None = None,
         supervisor: SiteWiseSupervisor | None = None,
+        report_writter: SiteWiseReportWritter | None = None,
+        ruta_pdf_defecto: str | Path = "informe_sitewise.pdf",
         max_revisions: int = 2,
         max_turnos_analista: int = 5,
         consultas_ine_adicionales: int = 2,
     ):
         self.analyst = analyst_agent or SiteWiseAgentDirect()
         self.supervisor = supervisor or SiteWiseSupervisor()
+        self.writter = report_writter or SiteWiseReportWritter()
+        self.ruta_pdf_defecto = Path(ruta_pdf_defecto)
         self.max_revisions = max_revisions
         self.max_turnos_analista = max_turnos_analista
         self.consultas_ine_adicionales = consultas_ine_adicionales
@@ -58,14 +76,17 @@ class SiteWiseGraphOrchestrator:
         except ErrorModeloAnalista as exc:
             return {"fallo_analista": exc.codigo, "is_approved": False}
 
+        # Conserva documentos previos (p. ej. tabla de entrada) junto con los recuperados en tools
+        docs_combinados = list(dict.fromkeys(list(state.get("context_docs", [])) + docs))
+
         return {
             "agent_response": response_text,
-            "context_docs": docs,
+            "context_docs": docs_combinados,
             "fallo_analista": None,
         }
 
     def node_supervisor(self, state: SiteWiseGraphState) -> dict[str, Any]:
-        """Nodo del LLM Judge: audita la fidelidad de datos, análisis de riesgos y logística."""
+        """Nodo del LLM Judge: audita fidelidad de datos, riesgos y logística."""
         logger.info("LLM Judge auditando la propuesta del analista...")
 
         veredicto = self.supervisor.supervisar(
@@ -80,22 +101,6 @@ class SiteWiseGraphOrchestrator:
 
         revision_count = state.get("revision_count", 0) + 1
 
-        logger.info(
-            "Dictamen del Juez: Aprobado=%s | Calidad=%d/5 | Datos verificados=%s | Riesgos evaluados=%s",
-            veredicto.aprobado,
-            veredicto.puntuacion_calidad,
-            veredicto.datos_contrastados,
-            veredicto.analisis_riesgos_adecuado,
-        )
-
-        if not veredicto.aprobado:
-            logger.warning(
-                "Rechazo del Juez (iteración %d) | Logística adecuada=%s | Motivo: %s",
-                revision_count,
-                veredicto.analisis_logistica_adecuado,
-                veredicto.feedback_mejora or "Sin detalle adicional",
-            )
-
         return {
             "judge_evaluation": veredicto.model_dump(),
             "is_approved": veredicto.aprobado,
@@ -103,25 +108,56 @@ class SiteWiseGraphOrchestrator:
             "revision_count": revision_count,
         }
 
+    def node_export_pdf(self, state: SiteWiseGraphState) -> dict[str, Any]:
+        """Exporta a PDF el análisis ya revisado por el supervisor."""
+        if not state.get("agent_response"):
+            return {"pdf_path": None}
+
+        destino = Path(state.get("ruta_pdf") or self.ruta_pdf_defecto)
+        try:
+            ruta = self.writter.generar_pdf(
+                contenido_informe=state["agent_response"],
+                ruta_pdf=destino,
+                subtitulo=f"Consulta: {state['user_query'][:120]}",
+            )
+            return {"pdf_path": str(ruta)}
+        except ErrorExportacionPDF as exc:
+            logger.error("Fallo al exportar PDF: %s", exc)
+            return {"pdf_path": None}
+
     def node_finalizer(self, state: SiteWiseGraphState) -> dict[str, Any]:
-        """Nodo de cierre: formatea la respuesta con la acreditación de auditoría del Juez."""
+        """Nodo de cierre: formatea la respuesta con la acreditación del Juez y el PDF si aplica."""
         if not state["agent_response"] and state.get("fallo_analista"):
             aviso = (
                 "Groq alcanzó su límite de uso. Espera un minuto y vuelve a intentarlo."
-                if state["fallo_analista"] == "limite" else "El modelo analista no pudo responder."
+                if state["fallo_analista"] == "limite"
+                else "El modelo analista no pudo responder."
             )
             return {"final_output": aviso}
+
         dictamen = state.get("judge_evaluation") or {}
         puntuacion = dictamen.get("puntuacion_calidad", 1)
         aprobado = state.get("is_approved", False)
         revisado = state.get("revision_count", 1)
 
-        insignia_estado = "Aprobado y contrastado con datos reales ✅" if aprobado else "Revisado con advertencias ⚠️"
+        insignia_estado = (
+            "Aprobado y contrastado con datos reales ✅"
+            if aprobado
+            else "Revisado con advertencias ⚠️"
+        )
 
         feedback_history = state.get("feedback_history", [])
         aviso_pendiente = ""
         if not aprobado and feedback_history:
             aviso_pendiente = f"\n- **Observaciones pendientes:** {feedback_history[-1]}"
+
+        linea_pdf = ""
+        if state.get("generar_pdf"):
+            linea_pdf = (
+                f"\n- **Informe PDF:** `{state['pdf_path']}`"
+                if state.get("pdf_path")
+                else "\n- **Informe PDF:** No pudo generarse"
+            )
 
         pie_supervision = (
             f"\n\n---\n"
@@ -130,28 +166,22 @@ class SiteWiseGraphOrchestrator:
             f"- **Auditoría de riesgos y logística:** {'Completa' if dictamen.get('analisis_riesgos_adecuado') else 'Parcial'}\n"
             f"- **Fidelidad de datos verificada:** {'100% verificada' if dictamen.get('datos_contrastados') else 'Requiere verificación manual'}\n"
             f"- **Iteraciones de supervisión:** {revisado}"
+            f"{linea_pdf}"
             f"{aviso_pendiente}"
         )
 
-        final_text = state["agent_response"] + pie_supervision
-        return {"final_output": final_text}
+        return {"final_output": state["agent_response"] + pie_supervision}
 
-    def route_decision(self, state: SiteWiseGraphState) -> str:
-        """Determina si la propuesta pasa la auditoría o necesita volver al analista."""
+    def route_after_supervisor(self, state: SiteWiseGraphState) -> str:
+        """Decide si se corrige con el analista o se pasa al cierre/PDF."""
         is_approved = state.get("is_approved", False)
         revision_count = state.get("revision_count", 0)
 
         if state.get("fallo_analista") or (state.get("judge_evaluation") or {}).get("fallo_tecnico"):
-            return "finalizar"
-        if is_approved:
-            logger.info("Recomendación APROBADA por el supervisor. Finalizando...")
-            return "finalizar"
+            return "pdf" if state.get("generar_pdf") else "finalizar"
+        if is_approved or revision_count >= self.max_revisions:
+            return "pdf" if state.get("generar_pdf") else "finalizar"
 
-        if revision_count >= self.max_revisions:
-            logger.warning("Alcanzado límite de %d revisiones. Entregando con aviso...", self.max_revisions)
-            return "finalizar"
-
-        logger.info("Recomendación RECHAZADA. Reenviando al analista con instrucciones de mejora...")
         return "corregir"
 
     def _build_graph(self):
@@ -159,61 +189,67 @@ class SiteWiseGraphOrchestrator:
 
         workflow.add_node("analista", self.node_analyst)
         workflow.add_node("supervisor", self.node_supervisor)
+        workflow.add_node("exportar_pdf", self.node_export_pdf)
         workflow.add_node("finalizador", self.node_finalizer)
 
         workflow.add_edge(START, "analista")
         workflow.add_conditional_edges(
-            "analista", lambda state: "finalizar" if state.get("fallo_analista") else "supervisor",
+            "analista",
+            lambda state: "finalizar" if state.get("fallo_analista") else "supervisor",
             {"supervisor": "supervisor", "finalizar": "finalizador"},
         )
-
         workflow.add_conditional_edges(
             "supervisor",
-            self.route_decision,
+            self.route_after_supervisor,
             {
-                "finalizar": "finalizador",
                 "corregir": "analista",
+                "pdf": "exportar_pdf",
+                "finalizar": "finalizador",
             },
         )
-
+        workflow.add_edge("exportar_pdf", "finalizador")
         workflow.add_edge("finalizador", END)
 
         return workflow.compile()
 
-    def run(self, user_query: str) -> dict[str, Any]:
-        """Punto de entrada principal para ejecutar la consulta del usuario en el grafo."""
+    def run(
+        self,
+        user_query: str,
+        generar_pdf: bool = False,
+        datos_tabulados: str | pd.DataFrame | list[dict[str, Any]] | None = None,
+        ruta_pdf: str | Path | None = None,
+    ) -> dict[str, Any]:
+        """Ejecuta el grafo completo (con datos de RAG/API y/o tabla de entrada) y devuelve el estado final."""
+        tabla_texto = formatear_tabla_entrada(datos_tabulados)
+        query_final = (
+            f"{user_query.strip()}\n\n=== TABLA DE DATOS ===\n{tabla_texto}"
+            if tabla_texto
+            else user_query
+        )
+        docs_iniciales = [tabla_texto] if tabla_texto else []
+
         initial_state: SiteWiseGraphState = {
-            "user_query": user_query,
+            "user_query": query_final,
+            "generar_pdf": generar_pdf,
+            "ruta_pdf": str(ruta_pdf) if ruta_pdf else str(self.ruta_pdf_defecto),
             "agent_response": "",
-            "context_docs": [],
+            "context_docs": docs_iniciales,
             "judge_evaluation": None,
             "feedback_history": [],
             "revision_count": 0,
             "is_approved": False,
             "fallo_analista": None,
+            "pdf_path": None,
             "final_output": "",
         }
-
-        final_state = self.graph.invoke(initial_state)
-        return final_state
+        return self.graph.invoke(initial_state)
 
 
 if __name__ == "__main__":
-    print("\n" + "=" * 80)
-    print("DEMOSTRACIÓN DEL GRAFO MULTI-AGENTE SUPERVISADO (SITEWISE + LANGGRAPH)")
-    print("=" * 80)
-
     orquestador = SiteWiseGraphOrchestrator(max_revisions=2)
-
-    pregunta = (
-        "Quiero establecer una fábrica de conservas vegetales en Navarra o Aragón con al menos 8 ha de suelo. "
-        "El acceso a agua limpia y buen enlace con autovía son vitales. Analiza las alternativas y los riesgos hídricos."
+    resultado = orquestador.run(
+        user_query="Redacta un informe de emplazamiento en Bizkaia con al menos 15 ha y evalúa riesgos hídricos.",
+        generar_pdf=True,
+        ruta_pdf="informe_bizkaia.pdf",
     )
-
-    print(f"\nConsulta recibida: '{pregunta}'\n")
-    resultado = orquestador.run(pregunta)
-
-    print("\n" + "=" * 80)
-    print("RESULTADO FINAL SUPERVISADO ENTREGADO AL USUARIO:")
-    print("=" * 80)
     print(resultado["final_output"])

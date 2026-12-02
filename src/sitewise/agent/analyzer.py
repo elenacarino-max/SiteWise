@@ -7,6 +7,7 @@ import json
 import logging
 import os
 from collections.abc import Callable
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.error import URLError
 from urllib.parse import urlencode
@@ -59,11 +60,13 @@ class SiteWiseAnalyzer:
         retriever: "SiteWiseRetriever | None" = None,
         consultar_apetito: Callable[[str, dict[str, int]], dict] | None = None,
         consultar_scoring: Callable[[str, str], dict] | None = None,
+        max_completion_tokens: int = 1500,
     ):
         self.client = Groq(api_key=os.getenv("GROQ_API_KEY"))
         self.model = model_name or os.getenv("GROQ_MODEL", "llama-3.1-8b-instant")
         self.consultar_apetito = consultar_apetito
         self.consultar_scoring = consultar_scoring
+        self.max_completion_tokens = max_completion_tokens
         if retriever is not None:
             self.retriever = retriever
         else:
@@ -83,7 +86,7 @@ class SiteWiseAnalyzer:
         cluster: str | None = None,
     ) -> str:
         """Busca fichas municipales detalladas en SiteWise por semántica y filtros combinados."""
-        k_seguro = min(max(1, k), 3)
+        k_seguro = min(max(1, k), 6)
         resultados = self.retriever.buscar(
             query=query,
             k=k_seguro,
@@ -190,7 +193,6 @@ class SiteWiseAnalyzer:
                     datos = json.load(respuesta)
 
             evaluacion = datos["evaluacion"].copy()
-            # La revisión necesita las notas y su explicación, sin repetir el desglose de cada peso.
             for dimension in ("riesgo", "atractivo"):
                 evaluacion[dimension] = {
                     campo: evaluacion[dimension][campo]
@@ -266,7 +268,7 @@ class SiteWiseAnalyzer:
                     tools=self.tools_schema,
                     tool_choice="auto",
                     temperature=0.1,
-                    max_completion_tokens=1000,
+                    max_completion_tokens=self.max_completion_tokens,
                     **opciones,
                 )
             except Exception as e:
@@ -373,7 +375,7 @@ class SiteWiseAnalyzer:
                     model=self.model,
                     messages=messages,
                     temperature=0.1,
-                    max_completion_tokens=1000,
+                    max_completion_tokens=self.max_completion_tokens,
                     **opciones,
                 )
                 final_msg = final_response.choices[0].message
@@ -402,13 +404,42 @@ class SiteWiseAnalyzer:
             docs_unicos,
         )
 
+    def ejecutar_a_pdf(
+        self,
+        user_prompt: str,
+        ruta_pdf: str | Path,
+        titulo: str | None = None,
+        subtitulo: str | None = None,
+        feedback_supervisor: str | None = None,
+        feedback_history: list[str] | None = None,
+        max_turns: int = 5,
+        max_ine_consults: int = 2,
+    ) -> tuple[str, list[str], Path]:
+        """Ejecuta el análisis y exporta la respuesta a PDF mediante SiteWiseReportWritter."""
+        from sitewise.agent.writter import SiteWiseReportWritter
+
+        respuesta, docs = self.ejecutar(
+            user_prompt=user_prompt,
+            feedback_supervisor=feedback_supervisor,
+            feedback_history=feedback_history,
+            max_turns=max_turns,
+            max_ine_consults=max_ine_consults,
+        )
+        writter = SiteWiseReportWritter()
+        pdf_path = writter.generar_pdf(
+            contenido_informe=respuesta,
+            ruta_pdf=ruta_pdf,
+            titulo=titulo,
+            subtitulo=subtitulo,
+        )
+        return respuesta, docs, pdf_path
+
 
 SiteWiseAgentDirect = SiteWiseAnalyzer
 
-
 if __name__ == "__main__":
     print("\n--- TEST AGENTE ANALIZADOR ---")
-    agente = SiteWiseAnalyzer()
+    agente = SiteWiseAnalyzer(max_completion_tokens=1500)
     pregunta = (
         "Quiero montar una planta de producción industrial en Bizkaia que requiere al menos 15 ha de suelo "
         "y buena conexión por autovía. Evalúa los riesgos hídricos y ambientales."
