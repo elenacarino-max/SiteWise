@@ -1,7 +1,7 @@
 """
 Módulo supervisor.py: LLM Judge / Auditor de calidad y veracidad para SiteWise.
 Evalúa de forma independiente las respuestas del Agente Analista contrastándolas
-con los datos reales recuperados del RAG.
+con los datos reales recuperados del RAG o proporcionados.
 """
 
 import json
@@ -28,13 +28,14 @@ class SiteWiseSupervisor:
 
     SUPERVISOR_PROMPT = SUPERVISOR_SYSTEM_PROMPT
 
-    def __init__(self, model_name: str | None = None):
+    def __init__(self, model_name: str | None = None, max_completion_tokens: int = 1200):
         self.client = Groq(api_key=os.getenv("GROQ_API_KEY"))
         self.model = (
             model_name
             or os.getenv("GROQ_SUPERVISOR_MODEL")
             or os.getenv("GROQ_MODEL", "llama-3.1-8b-instant")
         )
+        self.max_completion_tokens = max_completion_tokens
 
     def supervisar(
         self,
@@ -43,7 +44,7 @@ class SiteWiseSupervisor:
         context_docs: list[str],
     ) -> JudgeEvaluation:
         """
-        Audita la respuesta del agente frente al contexto real devuelto por el RAG.
+        Audita la respuesta del agente frente al contexto real devuelto por el RAG o tablas.
         Devuelve un objeto validado `JudgeEvaluation`.
         """
         docs_unicos = list(dict.fromkeys(doc for doc in context_docs if doc and doc.strip()))
@@ -64,14 +65,13 @@ class SiteWiseSupervisor:
             {"role": "user", "content": user_content},
         ]
 
-
         try:
             completion = self.client.chat.completions.create(
                 model=self.model,
                 messages=messages,
                 response_format={"type": "json_object"},
                 temperature=0.0,
-                max_completion_tokens=800,
+                max_completion_tokens=self.max_completion_tokens,
                 **({"reasoning_effort": "low"} if self.model.startswith("openai/gpt-oss-") else {}),
             )
             raw_json = completion.choices[0].message.content or "{}"
@@ -125,7 +125,6 @@ class SiteWiseSupervisor:
                 feedback_mejora="No verificado: El modelo supervisor no pudo completar la revisión.",
                 fallo_tecnico=True,
             )
-
 
 if __name__ == "__main__":
     print("\n--- TEST UNITARIO DEL LLM SUPERVISOR ---")

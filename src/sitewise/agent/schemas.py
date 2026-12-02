@@ -145,6 +145,8 @@ class SiteWiseGraphState(TypedDict):
     """Estado compartido en el grafo multi-agente supervisado."""
 
     user_query: str
+    generar_pdf: bool
+    ruta_pdf: str | None
     agent_response: str
     context_docs: list[str]
     judge_evaluation: dict[str, Any] | None
@@ -152,6 +154,7 @@ class SiteWiseGraphState(TypedDict):
     revision_count: int
     is_approved: bool
     fallo_analista: str | None
+    pdf_path: str | None
     final_output: str
 
 
