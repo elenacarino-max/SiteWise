@@ -22,3 +22,7 @@ export function consultaApetito(niveles: NivelesApetito, vista?: VistaApetito) {
 export function nombreEstadoApetito(estado: string) {
   return nombresEstadoApetito[estado] ?? estado
 }
+
+export function nivelesRecomendados(actividad: string, nivel: number): NivelesApetito {
+  return actividad === 'industria_agua' ? { hidrico: nivel, logistico: nivel } : { logistico: nivel }
+}

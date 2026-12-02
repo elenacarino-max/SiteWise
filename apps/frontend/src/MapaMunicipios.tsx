@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
-import { GeoJSON, MapContainer, useMapEvents } from 'react-leaflet'
-import { Path } from 'leaflet'
+import { GeoJSON, MapContainer, Marker, useMapEvents } from 'react-leaflet'
+import { divIcon, Path } from 'leaflet'
 import type { LatLngBoundsExpression } from 'leaflet'
 import type { Feature, FeatureCollection, LineString, Position } from 'geojson'
 import type { Municipio } from './municipiosEjemplo'
@@ -18,6 +18,7 @@ type Props = {
   capa: typeof capasMapa[number]
   indicadores: DatosIndicadores | null
   puntuaciones: ReadonlyMap<string, FilaMapaApi>
+  candidatos?: (Omit<Municipio, 'provincia'> & { provincia: string | null; posicion: number })[]
   onSeleccionar: (municipio: Municipio) => void
 }
 
@@ -95,7 +96,7 @@ function crearLimitesProvincia(datos: Contornos | null): LimitesProvincia | null
   return { type: 'FeatureCollection', features }
 }
 
-export default function MapaMunicipios({ datos, error, codigoSeleccionado, capa, indicadores, puntuaciones, onSeleccionar }: Props) {
+export default function MapaMunicipios({ datos, error, codigoSeleccionado, capa, indicadores, puntuaciones, candidatos, onSeleccionar }: Props) {
   const limitesProvincia = useMemo(() => crearLimitesProvincia(datos), [datos])
   const estilos = useMemo(() => {
     const css = getComputedStyle(document.documentElement)
@@ -109,9 +110,11 @@ export default function MapaMunicipios({ datos, error, codigoSeleccionado, capa,
       halo: color('--surface'),
       provincia: color('--province-border'),
       municipio: (feature?: Feature) => {
-        if (!feature?.properties || !cortes) return base
+        if (!feature?.properties) return base
         const codigo = String(feature.properties.cod_ine).padStart(5, '0')
-        const nota = notaDeMapa(puntuaciones.get(codigo), capa.dimension)
+        const fila = puntuaciones.get(codigo)
+        if (!cortes) return base
+        const nota = notaDeMapa(fila, capa.dimension)
         const valor = capa.dimension ? nota?.valor : indicadores?.municipios[codigo]?.[capa.id]?.valor
         if (valor === undefined) return base
         const relleno = { ...base, fillColor: tonos[tramoMapa(valor, cortes)] }
@@ -153,12 +156,12 @@ export default function MapaMunicipios({ datos, error, codigoSeleccionado, capa,
 
           capa.on('mouseover', () => {
             if (capa instanceof Path) {
-              capa.setStyle({ fillOpacity: 0.7 })
+              capa.setStyle({ fillOpacity: estilos.municipio(feature).fillOpacity * 0.7 })
             }
           })
 
           capa.on('mouseout', () => {
-            if (capa instanceof Path) capa.setStyle({ fillOpacity: 1 })
+            if (capa instanceof Path) capa.setStyle({ fillOpacity: estilos.municipio(feature).fillOpacity })
           })
 
           capa.on('click', () => {
@@ -173,6 +176,23 @@ export default function MapaMunicipios({ datos, error, codigoSeleccionado, capa,
         }}
       />
     )
+  }
+
+  function dibujarCandidatos(canarias: boolean) {
+    return candidatos?.map(({ posicion, provincia, ...item }) => {
+      const esCanarias = ['35', '38'].includes(item.cod_ine.slice(0, 2))
+      if (esCanarias !== canarias || item.lat === null || item.lon === null) return null
+      return (
+        <Marker key={item.cod_ine} position={[item.lat, item.lon]}
+          title={item.nombre} alt={item.nombre}
+          icon={divIcon({
+            className: 'pin-candidato' + (item.cod_ine === codigoSeleccionado ? ' pin-candidato-activo' : ''),
+            html: String(Number(posicion)), iconSize: [27, 27], iconAnchor: [13, 13],
+          })}
+          eventHandlers={{ click: () => onSeleccionar({ ...item, provincia: provincia ?? '' }) }}
+        />
+      )
+    })
   }
 
   function dibujarSeleccion(canarias: boolean) {
@@ -240,6 +260,7 @@ export default function MapaMunicipios({ datos, error, codigoSeleccionado, capa,
           {dibujar(false)}
           {dibujarLimitesProvincia(false)}
           {dibujarSeleccion(false)}
+          {dibujarCandidatos(false)}
         </MapContainer>
 
         <div className="mapa-canarias">
@@ -260,6 +281,7 @@ export default function MapaMunicipios({ datos, error, codigoSeleccionado, capa,
             {dibujar(true)}
             {dibujarLimitesProvincia(true)}
             {dibujarSeleccion(true)}
+            {dibujarCandidatos(true)}
           </MapContainer>
         </div>
       </div>

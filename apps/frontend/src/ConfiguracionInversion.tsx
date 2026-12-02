@@ -15,9 +15,8 @@ const catalogo: Record<string, Record<string, string>> = {
     plataforma_intermodal: 'Plataforma intermodal',
   },
   Manufactura: {
-    fabrica_papel: 'Fábrica de papel',
+    industria_agua: 'Fábrica de papel',
     fabrica_ceramica: 'Fábrica de cerámica',
-    industria_agua: 'Industria con alta demanda de agua',
   },
   Tecnología: { centro_datos: 'Centro de datos' },
 }
@@ -68,6 +67,7 @@ export default function ConfiguracionInversion({ id, actividades, sector, activi
         {estado === 'cargando' ? 'Comprobando las actividades evaluables…' :
           estado === 'error' ? 'No se pudo conectar con la API de evaluación. Los datos municipales siguen disponibles.' :
           actividad && !evaluables.has(actividad) ? 'Evaluación aún no disponible para esta actividad.' :
+          actividad === 'industria_agua' ? 'Evaluación municipal preliminar con criterios de suelo, logística y agua.' :
           actividades.length === 0 && aviso ? aviso : 'Las notas dependen de la actividad elegida.'}
       </p>
     </div>

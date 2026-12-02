@@ -11,7 +11,7 @@ type FilaRanking = FilaMapaApi & Omit<Municipio, 'provincia'> & {
   posicion: number
   cumple_minimos: EstadoMinimo
 }
-type RespuestaRanking = {
+export type RespuestaRanking = {
   total: number
   sin_nota: number
   filas: FilaRanking[]
