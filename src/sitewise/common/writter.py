@@ -54,6 +54,9 @@ class SiteWiseReportWritter:
         "\u201c": '"',
         "\u201d": '"',
         "\u2026": "...",
+        # Helvetica no tiene estas marcas: salian como cuadro negro.
+        "\u2713": "Sí", "\u2714": "Sí", "\u2705": "Sí",
+        "\u2717": "No", "\u2718": "No", "\u274c": "No",
     })
 
     # Los exponentes y subíndices Unicode no existen en la fuente estándar (salen como cuadro negro
@@ -70,6 +73,7 @@ class SiteWiseReportWritter:
         seguro = cls._RE_SUPER.sub(lambda m: f"<super>{m.group().translate(cls._A_SUPER)}</super>", seguro)
         seguro = cls._RE_SUB.sub(lambda m: f"<sub>{m.group().translate(cls._A_SUB)}</sub>", seguro)
         seguro = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", seguro)
+        seguro = seguro.replace("**", "")  # negritas que cruzan líneas: sin esto quedan asteriscos sueltos
         seguro = re.sub(r"(?<![\*\w])\*(?!\s)([^*]+?)(?<!\s)\*(?![\*\w])", r"<i>\1</i>", seguro)
         seguro = re.sub(r"`(.+?)`", r"<font name='Courier'>\1</font>", seguro)
         return seguro
