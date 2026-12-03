@@ -85,6 +85,15 @@ def _sin_acentos(texto: str) -> str:
 sin_acentos = _sin_acentos  # nombre público: lo usa también la API para filtrar
 
 
+def normalizar_nombre_municipal(nombre: str) -> str:
+    """Equipara el artículo pospuesto del catálogo con el nombre de uso habitual."""
+    nombre = _sin_acentos(nombre)
+    base, separador, articulo = nombre.rpartition(", ")
+    if separador and articulo in {"el", "la", "los", "las", "els", "les", "es", "sa", "a", "o", "as", "os"}:
+        return f"{articulo} {base}"
+    return nombre
+
+
 def _limpiar(valor: Any) -> Any:
     """Convierto los huecos de pandas (NaN) en None y los números de numpy en normales.
 
@@ -149,7 +158,7 @@ class RepositorioCSV:
         municipios["cod_ine"] = municipios["cod_ine"].str.zfill(5)
         self.municipios = municipios.set_index("cod_ine", drop=False)
         # Columna auxiliar para buscar sin tildes (no se devuelve a la API).
-        self._busqueda = self.municipios["nombre"].map(_sin_acentos)
+        self._busqueda = self.municipios["nombre"].map(normalizar_nombre_municipal)
 
         self.indicadores = indicadores.set_index("id_indicador", drop=False)
 
@@ -239,7 +248,7 @@ class RepositorioCSV:
         """Devuelvo (total que cumple el filtro, la página pedida)."""
         filtro = pd.Series(True, index=self.municipios.index)
         if q:
-            filtro &= self._busqueda.str.contains(_sin_acentos(q), regex=False)
+            filtro &= self._busqueda.str.contains(normalizar_nombre_municipal(q), regex=False)
         if provincia:
             filtro &= self.municipios["provincia"].map(_sin_acentos) == _sin_acentos(provincia)
         if ccaa:

@@ -58,6 +58,7 @@ INDICADORES_RIESGO = {
     "siniestros_forestales_100km2_2006_2015": "Incendios EGIF: tasa por 100 km²",
     "incendios_ge1ha_registrados_2002_2021_n": "Incendios Civio de al menos 1 ha",
     "eventos_cnih_2000_2023_n": "Eventos extremos registrados por CNIH",
+    "jrc_t100_area_positiva_pct": "Huella municipal de inundación modelizada JRC T100",
 }
 LIMITE_SALIDA_ANALISTA = 700
 
@@ -77,7 +78,8 @@ class FichaSinScoring:
             f"SiteWise no dispone de una evaluación específica para la actividad «{actividad}».\n\n"
             f"**Indicadores municipales de SiteWise**\n\n{indicadores}\n\n"
             "Estos datos describen el municipio. No acreditan la disponibilidad de parcelas, "
-            "el suministro de agua ni la aptitud para esa actividad."
+            "el suministro de agua ni la aptitud para esa actividad. Las distancias en línea recta "
+            "no acreditan accesos efectivos."
         )
 
 
@@ -89,6 +91,27 @@ class FichaConScoring:
     evaluacion: dict[str, Any]
     aviso_alcance: str
     riesgos: tuple[str, ...]
+
+    def cautelas(self) -> list[str]:
+        lineas = []
+        tipo = self.evaluacion.get("tipo_aprobacion")
+        if tipo == "aprobadas_internamente":
+            lineas.append("Criterios preliminares aprobados por el equipo, pendientes de calibración sectorial externa.")
+        elif tipo == "firmadas_piloto":
+            lineas.append("Reglas firmadas del piloto.")
+        elif self.evaluacion.get("reglas_provisionales"):
+            lineas.append("Evaluación con reglas provisionales.")
+        lagunas = [
+            f"{dato['nombre']} ({dato['motivo']})" for dato in self.evaluacion.get("indicadores_criticos", [])
+            if dato["estado"] != "utilizable"
+        ]
+        if lagunas:
+            lineas.append(f"Valoración no concluyente en estos aspectos críticos: {', '.join(lagunas)}.")
+        if verificaciones := self.evaluacion.get("verificaciones_pendientes"):
+            coberturas = ", ".join(f"{d} {self.evaluacion[d]['confianza']:.0%}" for d in ("atractivo", "riesgo"))
+            lineas.append(f"Cobertura ponderada: {coberturas}.")
+            lineas.append(verificaciones)
+        return lineas
 
     def redactar(self, *, incluir_riesgos: bool) -> str:
         lineas = [f"**{self.municipio} (INE {self.cod_ine}) — {self.actividad.replace('_', ' ')}**"]
@@ -107,13 +130,13 @@ class FichaConScoring:
             else:
                 requisito = ""
             valor = minimo["valor"]
-            dato = "sin dato" if valor is None else f"{valor} {unidad}".strip()
+            dato = ("sin dato utilizable para el mínimo" if minimo["estado"] == "no_evaluable" or valor is None
+                    else f"{valor} {unidad}".strip())
             if minimo["aproximado"]:
                 dato += " (aproximado)"
             aviso = minimo["aviso"] or minimo["motivo"]
             lineas.append(f"  - {nombre}{requisito}: {dato}, {minimo['estado']}. {aviso}".rstrip())
-        if self.evaluacion.get("reglas_provisionales"):
-            lineas.append("- Evaluación con reglas provisionales.")
+        lineas.extend(f"- {cautela}" for cautela in self.cautelas())
         if incluir_riesgos and self.riesgos:
             lineas.extend(("", "**Riesgos del municipio**", *(f"- {riesgo}" for riesgo in self.riesgos)))
         lineas.extend(("", self.aviso_alcance))
@@ -202,6 +225,22 @@ class SiteWiseAnalyzer:
         ]
         bloques.extend(ficha.redactar() for ficha in self._fichas_sin_scoring.values())
         return "\n\n".join(bloques)
+
+    def _respuesta_sectorial_verificada(self) -> str | None:
+        fichas = list(self._fichas_con_scoring.values())
+        if len(fichas) > 1 or any(
+            any(dato["estado"] == "no_evaluable" for dato in ficha.evaluacion.get("indicadores_criticos", []))
+            or (ficha.evaluacion.get("minimos") and ficha.evaluacion.get("cumple_minimos") != "cumple")
+            for ficha in fichas
+        ):
+            return "\n\n".join(ficha.redactar(incluir_riesgos=True) for ficha in fichas)
+        return None
+
+    def _anadir_cautelas_sectoriales(self, texto: str) -> str:
+        ficha = next(iter(self._fichas_con_scoring.values()), None)
+        if texto and ficha and ficha.evaluacion.get("verificaciones_pendientes"):
+            return "\n\n".join((texto, " ".join(ficha.cautelas()), ficha.aviso_alcance))
+        return texto
 
     @property
     def alcance(self) -> AlcanceEvaluacion:
@@ -429,8 +468,9 @@ class SiteWiseAnalyzer:
                 or evaluacion.get("actividad", consulta.actividad) != consulta.actividad
             ):
                 raise ValueError("Identidad municipal o actividad incoherente.")
-            self._fichas_con_scoring[(consulta.cod_ine, consulta.actividad)] = FichaConScoring(
-                resumen["municipio"], consulta.cod_ine, consulta.actividad, evaluacion,
+            canonica = evaluacion.get("actividad_canonica") or consulta.actividad
+            self._fichas_con_scoring[(consulta.cod_ine, canonica)] = FichaConScoring(
+                resumen["municipio"], consulta.cod_ine, canonica, evaluacion,
                 resumen["aviso_alcance"], tuple(resumen.get("riesgos_ambientales", [])),
             )
         except (URLError, TimeoutError, ValueError, KeyError, TypeError):
@@ -566,7 +606,8 @@ class SiteWiseAnalyzer:
             tool_calls = response_message.tool_calls or []
             if not tool_calls:
                 docs_unicos = list(dict.fromkeys(self.ultimos_datos_recuperados))
-                return self.respuesta_sin_scoring() or response_message.content or "", docs_unicos
+                verificada = self.respuesta_sin_scoring() or self._respuesta_sectorial_verificada()
+                return verificada or self._anadir_cautelas_sectoriales(response_message.content or ""), docs_unicos
 
             solo_ine = all(
                 tc.function.name == "consultar_municipio_ine" for tc in tool_calls
@@ -624,7 +665,7 @@ class SiteWiseAnalyzer:
                 turn += 1
 
         docs_unicos = list(dict.fromkeys(self.ultimos_datos_recuperados))
-        if respuesta_verificada := self.respuesta_sin_scoring():
+        if respuesta_verificada := self.respuesta_sin_scoring() or self._respuesta_sectorial_verificada():
             return respuesta_verificada, docs_unicos
 
         if docs_unicos:
@@ -652,7 +693,7 @@ class SiteWiseAnalyzer:
                     final_response, componente="analista_cierre", limite=LIMITE_SALIDA_ANALISTA,
                 )
                 final_msg = final_response.choices[0].message
-                return final_msg.content or "", docs_unicos
+                return self._anadir_cautelas_sectoriales(final_msg.content or ""), docs_unicos
             except Exception as fe:
                 logger.warning("Groq analista, redacción final: fallo de tipo %s.", type(fe).__name__)
                 raise ErrorModeloAnalista(fe) from fe

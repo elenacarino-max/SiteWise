@@ -6,9 +6,10 @@ import time
 from collections.abc import Callable
 from threading import BoundedSemaphore, Lock
 from typing import Annotated
-from unicodedata import combining, normalize
 
 from pydantic import BaseModel, Field, StringConstraints
+
+from sitewise.db.repositorio import normalizar_nombre_municipal
 
 from .apetito import ConsultaApetito, respuesta_apetito
 from .cuotas_asistente import consumir_cuota
@@ -132,20 +133,13 @@ class AsistenteWeb:
         ) -> dict:
             """Resuelve el código INE usando el catálogo municipal de SiteWise."""
 
-            def normalizar(texto: str) -> str:
-                return "".join(
-                    caracter
-                    for caracter in normalize("NFKD", texto).casefold()
-                    if not combining(caracter)
-                ).strip()
-
             exactos = []
-            nombre_normalizado = normalizar(nombre)
+            nombre_normalizado = normalizar_nombre_municipal(nombre)
             for desplazamiento in range(0, 10000, 200):
                 resultados = servicio.buscar(nombre, provincia, None, 200, desplazamiento)
                 exactos.extend(
                     municipio for municipio in resultados.municipios
-                    if normalizar(municipio.nombre) == nombre_normalizado
+                    if normalizar_nombre_municipal(municipio.nombre) == nombre_normalizado
                 )
                 if desplazamiento + 200 >= resultados.total:
                     break
@@ -226,6 +220,9 @@ class AsistenteWeb:
                 ),
             )
             contexto = peticion.contexto_para_agente(sesion.contexto_pantalla)
+            actividades = servicio.reglas.actividades()
+            if actividades:
+                contexto += "\nIdentificadores de actividad con scoring en el catálogo actual: " + ", ".join(actividades)
             seleccion = dict.fromkeys([peticion.municipio, *peticion.comparados])
             for codigo in seleccion:
                 municipio = servicio.municipio(codigo) if codigo else None

@@ -33,7 +33,7 @@ Sin datos, `/health` responde
 | `GET /perfiles` | Los perfiles de municipios (clustering de Helen): descripción y medianas |
 | `GET /municipios/{cod_ine}/cercanos` | Los 5 municipios geográficamente más próximos (posición y distancia en km). No depende del perfil |
 | `GET /municipios/{cod_ine}/similares` | Municipios con el mismo perfil, del más cercano al más lejano (`provincia`, `ccaa`, `limite`, `desplazamiento`) |
-| `GET /actividades` | Actividades con reglas cargadas y si están aprobadas o son provisionales |
+| `GET /actividades` | Actividades con reglas cargadas y tipo de aprobación del modelo |
 | `GET /apetito/configuracion` | Bloques, umbrales provisionales y perfiles orientativos |
 | `GET /apetito/cobertura/natural` | Municipios con datos utilizables para cada indicador natural y para ambos |
 | `POST /asistente` | Pregunta al agente con contexto de la selección actual y devuelve la respuesta y su estado de revisión |
@@ -42,6 +42,8 @@ Sin datos, `/health` responde
 | `GET /comparar?municipios=A,B[,C]&actividad=X` | Compara 2 o 3 municipios: tabla resumen, indicadores lado a lado y evaluación de cada uno |
 | `GET /actividades/{actividad}/ranking` | Municipios ordenados por UNA dimensión (`ordenar_por=atractivo\|riesgo`), con `provincia`, `ccaa`, `cumple_minimos`, `limite`, `desplazamiento` |
 | `GET /actividades/{actividad}/mapa` | Todos los municipios con coordenadas y notas, sin paginar, con los mismos filtros |
+
+Las evaluaciones detalladas incluyen `tipo_aprobacion`, `indicadores_criticos` y `verificaciones_pendientes`. La comparación, ranking y mapa incluyen `criticos_sin_datos` por municipio. Los campos históricos se conservan. Una nota parcial puede seguir siendo válida cuando falta un indicador crítico. Los mínimos del modelo y la evidencia del emplazamiento se interpretan por separado. [Evaluación municipal de actividades industriales](../../docs/architecture/actividades-industriales.md)
 
 La primera llamada de ranking o mapa a una actividad tarda unos segundos (evalúa los 8.132 municipios); después
 responde al instante porque guarda el resultado. En el ranking, atractivo se ordena de mayor a menor y riesgo de menor
