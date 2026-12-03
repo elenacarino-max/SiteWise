@@ -19,7 +19,13 @@ from sitewise.scoring.modelos import EstadoMinimo
 from sitewise.scoring.reglas import ErrorReglas, cargar_reglas
 
 from .apetito import AVISO_APETITO, ConsultaApetito, respuesta_apetito
-from .asistente import AsistenteWeb, PeticionAsistente, PeticionInformePDF, RespuestaAsistente
+from .asistente import (
+    AsistenteWeb,
+    PeticionAsistente,
+    PeticionInformeComparativoPDF,
+    PeticionInformePDF,
+    RespuestaAsistente,
+)
 from .config import Ajustes
 from .errores import ErrorApi, registrar_manejadores
 from .schemas import (
@@ -233,6 +239,17 @@ def crear_app(ajustes: Ajustes | None = None) -> FastAPI:
     @app.post("/asistente/informe-pdf", tags=["asistente"])
     def generar_informe_pdf(peticion: PeticionInformePDF, servicio: ServicioDep) -> Response:
         pdf_bytes, nombre_fichero = asistente.generar_informe_pdf(peticion, servicio)
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f'attachment; filename="{nombre_fichero}"'},
+        )
+
+    @app.post("/asistente/comparar-pdf", tags=["asistente"])
+    def generar_informe_comparativo_pdf(
+        peticion: PeticionInformeComparativoPDF, servicio: ServicioDep
+    ) -> Response:
+        pdf_bytes, nombre_fichero = asistente.generar_informe_comparativo_pdf(peticion, servicio)
         return Response(
             content=pdf_bytes,
             media_type="application/pdf",

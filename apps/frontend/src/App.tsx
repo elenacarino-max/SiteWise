@@ -801,11 +801,63 @@ function App() {
                   <h2 id="titulo-comparar">Comparar municipios</h2>
                   <p>{comparados.length} de 3 municipios seleccionados</p>
                 </div>
-                {comparados.length < 3 && (
-                  <button type="button" className="boton-principal" onClick={() => cambiarSeccion('Explorar')}>
-                    Añadir otro municipio
-                  </button>
-                )}
+                <div className="acciones-comparar">
+                  {comparados.length >= 2 && actividadSeleccionada && (
+                    <button
+                      type="button"
+                      className="boton-secundario"
+                      disabled={generandoPdf}
+                      onClick={async () => {
+                        if (comparados.length < 2 || !actividadSeleccionada || generandoPdf) return
+                        setGenerandoPdf(true)
+                        setErrorPdf('')
+                        try {
+                          const nivelesActivos = Object.fromEntries(
+                            Object.entries(nivelesApetito).filter(([, v]) => typeof v === 'number' && v > 0),
+                          )
+                          const codigos = comparados.map((m) => m.cod_ine)
+                          const cuerpo: Record<string, unknown> = {
+                            municipios: codigos,
+                            actividad: actividadSeleccionada,
+                          }
+                          if (Object.keys(nivelesActivos).length > 0) {
+                            cuerpo.apetito = nivelesActivos
+                          }
+                          const respuesta = await fetch('/api/asistente/comparar-pdf', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(cuerpo),
+                          })
+                          if (!respuesta.ok) {
+                            const detalle = await respuesta.json().catch(() => null)
+                            throw new Error(detalle?.mensaje || `Error ${respuesta.status} al generar el PDF.`)
+                          }
+                          const blob = await respuesta.blob()
+                          const url = URL.createObjectURL(blob)
+                          const enlace = document.createElement('a')
+                          enlace.href = url
+                          enlace.download = `comparativa_${codigos.join('_')}_${actividadSeleccionada}.pdf`
+                          document.body.appendChild(enlace)
+                          enlace.click()
+                          enlace.remove()
+                          URL.revokeObjectURL(url)
+                        } catch (err) {
+                          setErrorPdf(err instanceof Error ? err.message : 'No se pudo generar el informe PDF.')
+                        } finally {
+                          setGenerandoPdf(false)
+                        }
+                      }}
+                    >
+                      {generandoPdf ? 'Generando comparativa PDF…' : 'Generar informe comparativo PDF'}
+                    </button>
+                  )}
+                  {comparados.length < 3 && (
+                    <button type="button" className="boton-principal" onClick={() => cambiarSeccion('Explorar')}>
+                      Añadir otro municipio
+                    </button>
+                  )}
+                </div>
+                {errorPdf && <p role="alert">{errorPdf}</p>}
               </div>
 
               {respaldoComparado && (
