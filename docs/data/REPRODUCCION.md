@@ -27,16 +27,16 @@ Los notebooks se ejecutan con el kernel del entorno virtual `.venv`.
 
 El orden completo, con lo que lee y guarda cada notebook, está en [notebooks/README.md](../../notebooks/README.md). Resumen:
 
-| Orden | Notebook | Produce |
-|---|---|---|
-| 01 | `01_dataset_municipal` | Dataset municipal base |
-| 01A | `01A_revision_riesgos_naturales` | Incendios e inundaciones (los 7 indicadores nuevos de v04). Tarda bastante por el tamaño de las fuentes geoespaciales |
-| 02 | `02_ampliacion_solar_agua_logistica_suelo` | Ampliación de indicadores territoriales (v02) |
-| 03 | `03_dataset_consolidado_empleo_viento_agua` | Dataset consolidado v03, en `data/processed/sitewise_v03/` |
-| 03A y 03B | `03A_validacion_agrupacion_variables`, `03B_construccion_dimensiones_tematicas` | Dataset v04 candidato (43 indicadores) en `data/processed/sitewise_v04_candidata/` y las dimensiones temáticas |
-| 04 a 07 | Variables del perfil, K-Means, MLflow y perfiles | Perfiles v02 en `data/reference/` (ya están en Git) |
-| 08 y 09 | Agua estimada con vecinos y preparación para la app | `valores_app.csv`, con el agua estimada (ver [decision-valores-app.md](../architecture/decision-valores-app.md)) |
-| 10 | `10_municipios_cercanos` | `data/reference/municipios_cercanos_v01.csv` |
+| Orden     | Notebook                                                                        | Produce                                                                                                               |
+| --------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| 01        | `01_dataset_municipal`                                                          | Dataset municipal base                                                                                                |
+| 01A       | `01A_revision_riesgos_naturales`                                                | Incendios e inundaciones (los 7 indicadores nuevos de v04). Tarda bastante por el tamaño de las fuentes geoespaciales |
+| 02        | `02_ampliacion_solar_agua_logistica_suelo`                                      | Ampliación de indicadores territoriales (v02)                                                                         |
+| 03        | `03_dataset_consolidado_empleo_viento_agua`                                     | Dataset consolidado v03, en `data/processed/sitewise_v03/`                                                            |
+| 03A y 03B | `03A_validacion_agrupacion_variables`, `03B_construccion_dimensiones_tematicas` | Dataset v04 candidato (43 indicadores) en `data/processed/sitewise_v04_candidata/` y las dimensiones temáticas        |
+| 04 a 07   | Variables del perfil, K-Means, MLflow y perfiles                                | Perfiles v02 en `data/reference/` (ya están en Git)                                                                   |
+| 08 y 09   | Agua estimada con vecinos y preparación para la app                             | `valores_app.csv`, con el agua estimada (ver [decision-valores-app.md](../architecture/decision-valores-app.md))      |
+| 10        | `10_municipios_cercanos`                                                        | `data/reference/municipios_cercanos_v01.csv`                                                                          |
 
 De 04 a 10 el orden es estricto: cada notebook comprueba que el anterior se ha ejecutado y, si no, se detiene diciendo cuál falta. Los intermedios van a `data/processed/sitewise_ml/`.
 
@@ -73,12 +73,12 @@ Para fijar la carpeta de datos con CSV (por ejemplo, la v04 candidata, para que 
 
 Abre `http://127.0.0.1:8001/health` (la dirección raíz `/` no tiene ruta y responde `Not Found`; es normal).
 
-| Versión de datos | `municipios` | `indicadores` | `observaciones` | `perfiles_version` |
-|---|---|---|---|---|
-| v04 candidata | 8.132 | 43 | 349.676 | v02 |
-| v03 (solo si la fijas) | 8.132 | 36 | 292.752 | v02 |
+| Versión de datos       | `municipios` | `indicadores` | `observaciones` | `perfiles_version` |
+| ---------------------- | ------------ | ------------- | --------------- | ------------------ |
+| v04 candidata          | 8.132        | 43            | 349.676         | v02                |
+| v03 (solo si la fijas) | 8.132        | 36            | 292.752         | v02                |
 
-Debe indicar `datos_cargados: true` y el origen (`csv` o `postgresql`). Las cifras de la v03 se comprobaron en `/health`; las de la v04 son el recuento de su `valores.csv` (8.132 × 43). Las pruebas automáticas: `python -m pytest -q`.
+Debe indicar `datos_cargados: true` y el origen (`csv` o `postgresql`). Con origen `csv`, `valores_fichero` indica qué fichero de valores usa la API: con la v04 debe ser `valores_app.csv` (es el que lleva el agua estimada) y las cifras de la tabla son las de ese fichero. Si pone `valores.csv`, faltan los ficheros `_app`: genéralos con `python -m scripts.preparar_agua_app` y reinicia la API. Las pruebas automáticas: `python -m pytest -q`.
 
 ## Pendiente de confirmar por Elena antes de fusionar
 
