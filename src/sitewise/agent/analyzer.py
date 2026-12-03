@@ -334,7 +334,7 @@ class SiteWiseAnalyzer:
                     tools=self.tools_schema,
                     tool_choice="auto",
                     temperature=0.1,
-                    max_completion_tokens=700,
+                    max_completion_tokens=getattr(self, "max_tokens_respuesta", 700),
                     **opciones,
                 )
             except Exception as e:
@@ -441,7 +441,7 @@ class SiteWiseAnalyzer:
                     model=self.model,
                     messages=_mensajes_para_modelo(messages),
                     temperature=0.1,
-                    max_completion_tokens=700,
+                    max_completion_tokens=getattr(self, "max_tokens_respuesta", 700),
                     **opciones,
                 )
                 final_msg = final_response.choices[0].message

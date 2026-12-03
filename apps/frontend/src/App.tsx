@@ -677,14 +677,14 @@ function App() {
                 <section className="panel-actividad" aria-labelledby="titulo-evaluacion">
                   <h3 id="titulo-evaluacion">Evaluación por actividad</h3>
                   {selectorActividad('actividad-detalle')}
-                  {actividadSeleccionada && (
+                  {actividad && (
                     <div className="acciones-informe-pdf">
                       <button
                         type="button"
                         className="boton-secundario"
                         disabled={generandoPdf}
                         onClick={async () => {
-                          if (!municipio || !actividadSeleccionada || generandoPdf) return
+                          if (!municipio || !actividad || generandoPdf) return
                           setGenerandoPdf(true)
                           setErrorPdf('')
                           try {
@@ -693,7 +693,7 @@ function App() {
                             )
                             const cuerpo: Record<string, unknown> = {
                               municipio: municipio.cod_ine,
-                              actividad: actividadSeleccionada,
+                              actividad,
                             }
                             if (Object.keys(nivelesActivos).length > 0) {
                               cuerpo.apetito = nivelesActivos
@@ -711,7 +711,7 @@ function App() {
                             const url = URL.createObjectURL(blob)
                             const enlace = document.createElement('a')
                             enlace.href = url
-                            enlace.download = `informe_${municipio.cod_ine}_${actividadSeleccionada}.pdf`
+                            enlace.download = `informe_${municipio.cod_ine}_${actividad}.pdf`
                             document.body.appendChild(enlace)
                             enlace.click()
                             enlace.remove()
