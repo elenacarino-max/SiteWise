@@ -83,9 +83,16 @@ export type MapaActividadApi = {
 
 const baseApi = (import.meta.env.VITE_SITEWISE_API_BASE_URL?.trim() || '/api').replace(/\/+$/, '')
 
-export type RespuestaAsistente = { respuesta: string; aprobada: boolean; revisiones: number; aviso?: string | null }
+export type RespuestaAsistente = {
+  conversacion_id: string
+  respuesta: string
+  aprobada: boolean
+  revisiones: number
+  aviso?: string | null
+}
 
 export async function preguntarAsistente(peticion: {
+  conversacion_id?: string
   pregunta: string
   municipio?: string
   comparados: string[]

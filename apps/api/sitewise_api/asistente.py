@@ -2,7 +2,7 @@
 
 import logging
 import os
-from threading import Lock
+from threading import BoundedSemaphore, Lock
 from typing import Annotated
 
 from pydantic import BaseModel, Field, StringConstraints
@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from .apetito import ConsultaApetito, respuesta_apetito
 from .cuotas_asistente import consumir_cuota
 from .errores import ErrorApi
+from .memoria_conversacion import AlmacenConversaciones, ConversacionNoEncontrada
 from .servicio import Servicio
 
 logger = logging.getLogger(__name__)
@@ -18,13 +19,27 @@ TextoPregunta = Annotated[str, StringConstraints(strip_whitespace=True, min_leng
 
 
 class PeticionAsistente(BaseModel):
+    conversacion_id: str | None = Field(
+        default=None,
+        min_length=36,
+        max_length=36,
+        pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    )
     pregunta: TextoPregunta
     municipio: Codigo | None = None
     comparados: list[Codigo] = Field(default_factory=list, max_length=3)
     actividad: str | None = Field(default=None, max_length=80, pattern=r"^[a-z0-9_]+$")
     apetito: ConsultaApetito | None = None
 
-    def consulta(self) -> str:
+    def contexto_pantalla(self) -> dict:
+        return {
+            "municipio": self.municipio,
+            "comparados": list(self.comparados),
+            "actividad": self.actividad,
+            "apetito": self.apetito.niveles() if self.apetito else {},
+        }
+
+    def contexto_para_agente(self, contexto_anterior: dict | None = None) -> str:
         contexto = []
         if self.municipio:
             contexto.append(f"Municipio seleccionado (INE): {self.municipio}")
@@ -34,10 +49,22 @@ class PeticionAsistente(BaseModel):
             contexto.append(f"Actividad elegida: {self.actividad}")
         if self.apetito and any(self.apetito.niveles().values()):
             contexto.append(f"Niveles de apetito configurados (0 = desactivado): {self.apetito.niveles()}")
-        return "\n".join([self.pregunta, *contexto])
+        if not contexto:
+            contexto.append("No hay selección activa en la interfaz.")
+        if contexto_anterior and contexto_anterior != self.contexto_pantalla():
+            contexto.append(
+                "La selección de la interfaz ha cambiado desde el turno anterior. "
+                "Si contradice lo acordado en el chat, solicita confirmación."
+            )
+        return "\n".join(contexto)
+
+    def consulta(self) -> str:
+        """Contrato legado útil para diagnósticos y clientes antiguos."""
+        return f"{self.pregunta}\n{self.contexto_para_agente()}"
 
 
 class RespuestaAsistente(BaseModel):
+    conversacion_id: str
     respuesta: str
     aprobada: bool
     revisiones: int
@@ -47,7 +74,10 @@ class RespuestaAsistente(BaseModel):
 class AsistenteWeb:
     def __init__(self):
         self.retriever = None
-        self.candado = Lock()
+        concurrencia = max(1, min(int(os.getenv("SITEWISE_ASISTENTE_CONCURRENCIA", "2")), 8))
+        self.candado = BoundedSemaphore(concurrencia)
+        self._candado_retriever = Lock()
+        self.conversaciones = AlmacenConversaciones()
 
     def responder(self, peticion: PeticionAsistente, servicio: Servicio) -> RespuestaAsistente:
         if not self.candado.acquire(blocking=False):
@@ -60,6 +90,14 @@ class AsistenteWeb:
 
     def _responder(self, peticion: PeticionAsistente, servicio: Servicio) -> RespuestaAsistente:
         try:
+            sesion = self.conversaciones.abrir(peticion.conversacion_id)
+        except (ConversacionNoEncontrada, ValueError) as exc:
+            raise ErrorApi(
+                404,
+                "conversacion_no_encontrada",
+                "La conversación ya no está disponible. Inicia una nueva conversación.",
+            ) from exc
+        try:
             from sitewise.agent.agent_graph import SiteWiseGraphOrchestrator
             from sitewise.agent.analyzer import SiteWiseAnalyzer
             from sitewise.agent.supervisor import SiteWiseSupervisor
@@ -71,11 +109,13 @@ class AsistenteWeb:
             raise ErrorApi(503, "asistente_no_configurado", "El asistente no tiene configurado Groq.")
 
         if self.retriever is None:
-            try:
-                self.retriever = SiteWiseRetriever()
-            except (RuntimeError, OSError, ValueError) as exc:
-                logger.warning("No se pudo abrir el índice del asistente (%s).", type(exc).__name__)
-                raise ErrorApi(503, "indice_no_disponible", "El índice del asistente no está disponible.") from exc
+            with self._candado_retriever:
+                try:
+                    if self.retriever is None:
+                        self.retriever = SiteWiseRetriever()
+                except (RuntimeError, OSError, ValueError) as exc:
+                    logger.warning("No se pudo abrir el índice del asistente (%s).", type(exc).__name__)
+                    raise ErrorApi(503, "indice_no_disponible", "El índice del asistente no está disponible.") from exc
 
         def consultar_apetito(cod_ine: str, niveles: dict[str, int]) -> dict:
             try:
@@ -98,18 +138,44 @@ class AsistenteWeb:
             analista.client = analista.client.with_options(timeout=15, max_retries=0)
             supervisor.client = supervisor.client.with_options(timeout=15, max_retries=0)
             resultado = SiteWiseGraphOrchestrator(
-                analista, supervisor, max_turnos_analista=2, consultas_ine_adicionales=0,
-            ).run(peticion.consulta())
+                analista, supervisor, max_turnos_analista=3, consultas_ine_adicionales=0,
+            ).run(
+                peticion.pregunta,
+                conversation_history=sesion.mensajes,
+                screen_context=peticion.contexto_para_agente(sesion.contexto_pantalla),
+            )
         except Exception as exc:
             logger.error("Error en el asistente (%s).", type(exc).__name__)
             raise ErrorApi(502, "asistente_error", "No se pudo completar la consulta al asistente.") from exc
         texto = (resultado.get("agent_response") or "").strip()
         if not texto and resultado.get("fallo_analista") == "limite":
-            raise ErrorApi(429, "limite_groq", "Groq alcanzó su límite de uso. Espera un minuto y vuelve a intentarlo.")
+            espera = resultado.get("reintentar_en")
+            instruccion = (
+                "Espera 1 segundo" if espera == 1
+                else f"Espera {espera} segundos" if espera
+                else "Espera un poco"
+            )
+            raise ErrorApi(
+                429, "limite_groq", f"Groq alcanzó su límite de uso. {instruccion} y vuelve a intentarlo.",
+                cabeceras={"Retry-After": str(espera)} if espera else None,
+            )
         if not texto:
             raise ErrorApi(502, "asistente_error", "El modelo no pudo responder. Inténtalo de nuevo.")
         fallo_tecnico = resultado.get("fallo_analista") or (resultado.get("judge_evaluation") or {}).get("fallo_tecnico")
+        self.conversaciones.confirmar_turno(
+            sesion.conversacion_id,
+            peticion.pregunta,
+            texto,
+            peticion.contexto_pantalla(),
+        )
+        sin_supervision = not resultado.get("requires_supervision", False)
         return RespuestaAsistente(
+            conversacion_id=sesion.conversacion_id,
             respuesta=texto, aprobada=resultado["is_approved"], revisiones=resultado["revision_count"],
-            aviso="La revisión automática quedó incompleta por un problema con el modelo." if fallo_tecnico else None,
+            aviso=(
+                "La revisión automática quedó incompleta por un problema con el modelo."
+                if fallo_tecnico else
+                "Respuesta sin revisión factual."
+                if sin_supervision else None
+            ),
         )

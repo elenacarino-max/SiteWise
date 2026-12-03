@@ -7,7 +7,7 @@ Aplicación para explorar municipios de España y comparar posibles ubicaciones 
 - **Explorar.** Mapa de 8.132 municipios, con Canarias en un recuadro, y búsqueda por municipio o provincia. Además de la vista base, el mapa ofrece cinco capas de datos con leyenda: suelo industrial cartografiado, distancia a autovía, fibra, 5G y estrés hídrico.
 - **Detalle.** Ficha con 17 indicadores agrupados en suelo y logística, conectividad, población y empleo, energía, y agua y riesgos históricos. Muestra la fuente y el periodo cuando están disponibles.
 - **Comparar.** Tabla para hasta tres municipios, con indicaciones como «Mayor cobertura de fibra» cuando los datos permiten distinguir una ubicación. La selección se borra al recargar la página.
-- **Asistente SiteWise.** Panel con preguntas de ejemplo. Con el backend y Groq configurados, envía una pregunta y muestra la respuesta supervisada.
+- **Asistente SiteWise.** Chat de varios turnos con historial visible, contexto de la selección actual y botón para iniciar una conversación independiente. Con el backend y Groq configurados, muestra también el estado de revisión factual.
 
 ## Cómo arrancarlo y probarlo
 

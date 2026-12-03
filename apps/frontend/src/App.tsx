@@ -1,6 +1,6 @@
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import ConfiguracionInversion from './ConfiguracionInversion'
 import { ConfiguracionApetito, DetalleApetito } from './ApetitoRiesgo'
@@ -20,6 +20,15 @@ import CandidatosActividad from './CandidatosActividad'
 import type { Municipio } from './municipiosEjemplo'
 import { useMunicipios } from './useMunicipios'
 import './App.css'
+
+type MensajeAsistente = {
+  id: string
+  rol: 'usuario' | 'asistente'
+  contenido: string
+  revision?: Pick<RespuestaAsistente, 'aprobada' | 'revisiones' | 'aviso'>
+}
+
+const idMensaje = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`
 
 const iconos = {
   ranking: <path d="M4 20h16M7 16v-4m5 4V8m5 8V4" />,
@@ -102,9 +111,11 @@ function App() {
   const [busqueda, setBusqueda] = useState('')
   const [preguntaAsistente, setPreguntaAsistente] = useState('')
   const [enviandoAsistente, setEnviandoAsistente] = useState(false)
-  const [respuestaAsistente, setRespuestaAsistente] = useState<RespuestaAsistente | null>(null)
+  const [conversacionId, setConversacionId] = useState<string>()
+  const [mensajesAsistente, setMensajesAsistente] = useState<MensajeAsistente[]>([])
   const [errorAsistente, setErrorAsistente] = useState('')
   const campoPreguntaAsistente = useRef<HTMLTextAreaElement>(null)
+  const finalConversacion = useRef<HTMLDivElement>(null)
   const [municipio, setMunicipio] = useState<Municipio | null>(null)
   const [comparados, setComparados] = useState<Municipio[]>([])
   const [aviso, setAviso] = useState('')
@@ -117,24 +128,46 @@ function App() {
     evento.preventDefault()
     const pregunta = preguntaAsistente.trim()
     if (!pregunta || enviandoAsistente) return
+    const idPregunta = idMensaje()
     setEnviandoAsistente(true)
-    setRespuestaAsistente(null)
+    setPreguntaAsistente('')
+    setMensajesAsistente((actuales) => [...actuales, {
+      id: idPregunta, rol: 'usuario', contenido: pregunta,
+    }])
     setErrorAsistente('')
     try {
-      setRespuestaAsistente(await preguntarAsistente({
+      const resultado = await preguntarAsistente({
+        conversacion_id: conversacionId,
         pregunta,
         municipio: municipio?.cod_ine,
         comparados: comparados.map((item) => item.cod_ine),
         actividad: actividad || undefined,
         apetito: nivelesApetito,
-      }))
+      })
+      setConversacionId(resultado.conversacion_id)
+      setMensajesAsistente((actuales) => [...actuales, {
+        id: idMensaje(), rol: 'asistente', contenido: resultado.respuesta,
+        revision: resultado,
+      }])
     } catch (error) {
+      setPreguntaAsistente(pregunta)
+      setMensajesAsistente((actuales) => actuales.filter((mensaje) => mensaje.id !== idPregunta))
       setErrorAsistente(error instanceof Error && error.name !== 'TimeoutError' && !(error instanceof TypeError)
         ? error.message : 'El asistente no respondió a tiempo o no está disponible. Inténtalo de nuevo.')
     } finally {
       setEnviandoAsistente(false)
     }
   }
+  function nuevaConversacion() {
+    setConversacionId(undefined)
+    setMensajesAsistente([])
+    setPreguntaAsistente('')
+    setErrorAsistente('')
+    campoPreguntaAsistente.current?.focus()
+  }
+  useEffect(() => {
+    finalConversacion.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  }, [mensajesAsistente, enviandoAsistente])
   const [vistaApetito, setVistaApetito] = useState<VistaApetito>('compatibles')
   const consultaRiesgo = consultaApetito(nivelesApetito, vistaApetito)
   const actividadesApi = useApiSitewise<ActividadesApi>('/actividades')
@@ -473,7 +506,47 @@ function App() {
                     <span className="flecha-desplegable"><Icono nombre="desplegar" /></span>
                   </summary>
                   <form className="campo-asistente" onSubmit={enviarPregunta}>
-                    <p>{municipio ? `Municipio seleccionado: ${municipio.nombre}` : 'Sin municipio seleccionado'}</p>
+                    <div className="cabecera-chat">
+                      <p>{municipio ? `Municipio seleccionado: ${municipio.nombre}` : 'Sin municipio seleccionado'}</p>
+                      <button type="button" className="boton-nueva-conversacion" onClick={nuevaConversacion}
+                        disabled={enviandoAsistente || mensajesAsistente.length === 0}>
+                        Nueva conversación
+                      </button>
+                    </div>
+                    {mensajesAsistente.length > 0 && (
+                      <section className="historial-asistente" aria-label="Historial de conversación" aria-live="polite">
+                        {mensajesAsistente.map((mensaje) => (
+                          <article key={mensaje.id} className={`mensaje-chat mensaje-${mensaje.rol}`}>
+                            <strong>{mensaje.rol === 'usuario' ? 'Tú' : 'SiteWise'}</strong>
+                            {mensaje.rol === 'asistente' ? (
+                              <div className="contenido-respuesta-asistente">
+                                <Markdown remarkPlugins={[remarkGfm]} skipHtml disallowedElements={['img']}
+                                  components={{
+                                    table: ({ children }) => (
+                                      <div className="tabla-respuesta-asistente" role="region"
+                                        aria-label="Tabla de la respuesta" tabIndex={0}>
+                                        <table>{children}</table>
+                                      </div>
+                                    ),
+                                    th: ({ children }) => <th scope="col">{children}</th>,
+                                  }}>
+                                  {mensaje.contenido}
+                                </Markdown>
+                              </div>
+                            ) : <p>{mensaje.contenido}</p>}
+                            {mensaje.revision && (
+                              <small>{mensaje.revision.aviso ?? (mensaje.revision.aprobada
+                                ? 'Revisión factual completada.'
+                                : 'Respuesta con observaciones pendientes de revisión.')}</small>
+                            )}
+                          </article>
+                        ))}
+                        {enviandoAsistente && (
+                          <p className="mensaje-cargando" role="status">SiteWise está preparando la respuesta…</p>
+                        )}
+                        <div ref={finalConversacion} />
+                      </section>
+                    )}
                     <label htmlFor="pregunta-asistente">Tu pregunta</label>
                     <textarea id="pregunta-asistente" name="pregunta" rows={3} required maxLength={2000}
                       ref={campoPreguntaAsistente}
@@ -482,28 +555,8 @@ function App() {
                       aria-describedby="estado-envio-asistente" />
                     <p id="estado-envio-asistente">Al enviar la consulta y el contexto recuperado se procesan en Groq.</p>
                     <button type="submit" disabled={!preguntaAsistente.trim() || enviandoAsistente}>Enviar</button>
-                    {enviandoAsistente && <p role="status">Consultando fuentes y revisando la respuesta…</p>}
+                    {enviandoAsistente && mensajesAsistente.length === 0 && <p role="status">Preparando la respuesta…</p>}
                     {errorAsistente && <p role="alert">{errorAsistente}</p>}
-                    {respuestaAsistente && (
-                      <section className="respuesta-asistente" aria-label="Respuesta del asistente" aria-live="polite">
-                        <p>{respuestaAsistente.aviso ?? (respuestaAsistente.aprobada
-                          ? 'Revisión del supervisor completada.' : 'Respuesta con observaciones pendientes de revisión.')}</p>
-                        <div className="contenido-respuesta-asistente">
-                          <Markdown remarkPlugins={[remarkGfm]} skipHtml disallowedElements={['img']}
-                            components={{
-                              table: ({ children }) => (
-                                <div className="tabla-respuesta-asistente" role="region"
-                                  aria-label="Tabla de la respuesta" tabIndex={0}>
-                                  <table>{children}</table>
-                                </div>
-                              ),
-                              th: ({ children }) => <th scope="col">{children}</th>,
-                            }}>
-                            {respuestaAsistente.respuesta}
-                          </Markdown>
-                        </div>
-                      </section>
-                    )}
                   </form>
                   <ul className="preguntas-asistente" role="list" aria-label="Preguntas de ejemplo">
                     {[

@@ -52,16 +52,23 @@ class SiteWiseGraphOrchestrator:
             response_text, docs = self.analyst.ejecutar(
                 user_prompt=user_query,
                 feedback_history=feedback_history,
+                conversation_history=state.get("conversation_history", []),
+                screen_context=state.get("screen_context", ""),
                 max_turns=self.max_turnos_analista,
                 max_ine_consults=self.consultas_ine_adicionales,
             )
         except ErrorModeloAnalista as exc:
-            return {"fallo_analista": exc.codigo, "is_approved": False}
+            return {
+                "fallo_analista": exc.codigo, "reintentar_en": exc.reintentar_en,
+                "is_approved": False,
+            }
 
         return {
             "agent_response": response_text,
             "context_docs": docs,
             "fallo_analista": None,
+            "reintentar_en": None,
+            "requires_supervision": bool(docs),
         }
 
     def node_supervisor(self, state: SiteWiseGraphState) -> dict[str, Any]:
@@ -69,7 +76,10 @@ class SiteWiseGraphOrchestrator:
         logger.info("LLM Judge auditando la propuesta del analista...")
 
         veredicto = self.supervisor.supervisar(
-            user_query=state["user_query"],
+            user_query=(
+                f"Contexto conversacional:\n{state.get('screen_context', '')}\n\n"
+                f"Mensaje actual:\n{state['user_query']}"
+            ),
             agent_response=state["agent_response"],
             context_docs=state.get("context_docs", []),
         )
@@ -107,10 +117,12 @@ class SiteWiseGraphOrchestrator:
         """Nodo de cierre: formatea la respuesta con la acreditación de auditoría del Juez."""
         if not state["agent_response"] and state.get("fallo_analista"):
             aviso = (
-                "Groq alcanzó su límite de uso. Espera un minuto y vuelve a intentarlo."
+                "Groq alcanzó su límite de uso. Vuelve a intentarlo más tarde."
                 if state["fallo_analista"] == "limite" else "El modelo analista no pudo responder."
             )
             return {"final_output": aviso}
+        if not state.get("requires_supervision", False):
+            return {"final_output": state["agent_response"]}
         dictamen = state.get("judge_evaluation") or {}
         puntuacion = dictamen.get("puntuacion_calidad", 1)
         aprobado = state.get("is_approved", False)
@@ -163,7 +175,10 @@ class SiteWiseGraphOrchestrator:
 
         workflow.add_edge(START, "analista")
         workflow.add_conditional_edges(
-            "analista", lambda state: "finalizar" if state.get("fallo_analista") else "supervisor",
+            "analista", lambda state: (
+                "finalizar" if state.get("fallo_analista") or not state.get("requires_supervision")
+                else "supervisor"
+            ),
             {"supervisor": "supervisor", "finalizar": "finalizador"},
         )
 
@@ -180,10 +195,17 @@ class SiteWiseGraphOrchestrator:
 
         return workflow.compile()
 
-    def run(self, user_query: str) -> dict[str, Any]:
+    def run(
+        self,
+        user_query: str,
+        conversation_history: list[dict[str, str]] | None = None,
+        screen_context: str = "",
+    ) -> dict[str, Any]:
         """Punto de entrada principal para ejecutar la consulta del usuario en el grafo."""
         initial_state: SiteWiseGraphState = {
             "user_query": user_query,
+            "conversation_history": conversation_history or [],
+            "screen_context": screen_context,
             "agent_response": "",
             "context_docs": [],
             "judge_evaluation": None,
@@ -191,6 +213,8 @@ class SiteWiseGraphOrchestrator:
             "revision_count": 0,
             "is_approved": False,
             "fallo_analista": None,
+            "reintentar_en": None,
+            "requires_supervision": False,
             "final_output": "",
         }
 

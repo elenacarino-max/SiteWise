@@ -22,7 +22,7 @@ el agente).
 
 ## 2. Conexión
 
-- Protocolo: HTTP, solo `GET`, respuestas en JSON. Sin autenticación por ahora.
+- Protocolo: HTTP, principalmente `GET`; el chat usa `POST`. Respuestas en JSON. Sin autenticación por ahora.
 - Dirección: variable de entorno `API_BASE_URL` (en `.env.example`: `http://127.0.0.1:8001`).
 - Documentación interactiva con todos los parámetros: `{API_BASE_URL}/docs`.
 - Códigos de municipio: código INE de **5 dígitos como texto** (`"01001"`, nunca `1001`).
@@ -50,6 +50,31 @@ Flujo típico: `/municipios?q=` para obtener el código → `/ficha` para descri
 valorarlo → `/comparar` si hay varios candidatos → `/ranking` para proponer candidatos.
 
 ## 4. Endpoints
+
+### `POST /asistente`
+
+Inicia o continúa una conversación efímera. En la primera petición se omite `conversacion_id`; la API
+devuelve un UUID que el cliente debe enviar en los turnos posteriores. El historial no se acepta desde el
+cliente: lo conserva el servidor durante un tiempo limitado para que no pueda tratarse como evidencia.
+
+```json
+{
+  "conversacion_id": "c2fb5ed7-daa8-4a56-9269-7ea0ea0a0434",
+  "pregunta": "¿Y si aceptamos un riesgo algo mayor?",
+  "municipio": "47186",
+  "comparados": ["47186", "34120"],
+  "actividad": "industria_agua",
+  "apetito": {"hidrico": 3}
+}
+```
+
+La respuesta conserva `respuesta`, `aprobada`, `revisiones` y `aviso`, y añade
+`conversacion_id`. Para empezar de cero, el cliente omite el ID. Si la sesión caducó o el proceso se
+reinició, la API devuelve `404 conversacion_no_encontrada`.
+
+La memoria está aislada por UUID, guarda una ventana de mensajes recientes y el último contexto de
+pantalla, y nunca se confirma un turno si falla Groq o la orquestación. Se configura con
+`SITEWISE_CHAT_MENSAJES`, `SITEWISE_CHAT_TTL_SEGUNDOS` y `SITEWISE_CHAT_MAX_SESIONES`.
 
 ### `GET /health`
 Dice si la API tiene los datos. Nunca devuelve error.
