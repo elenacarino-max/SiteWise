@@ -296,6 +296,7 @@ class AsistenteWeb:
                     apetito=peticion.apetito,
                 ),
                 servicio,
+                max_tokens_respuesta=3000,
             )
         finally:
             self.candado.release()
