@@ -81,6 +81,9 @@ def test_catalogos_distinguen_los_dos_tipos_de_aprobacion(cliente_industrial):
         **dict.fromkeys(APROBADAS_INTERNAMENTE, "aprobadas_internamente"),
     }
     assert all(a["estado_reglas"] == "aprobadas" for a in catalogo)
+    selector = (RUTA_REGLAS.parents[2] / "apps/frontend/src/ConfiguracionInversion.tsx").read_text(encoding="utf-8")
+    for codigo in (*estados, *BLOQUEADAS):
+        assert f"    {codigo}: '" in selector
 
 
 @pytest.mark.parametrize(("nombre", "ine"), [("Getafe", "28065"), ("La Cabrera", "28030"), ("Cabrera, La", "28030")])

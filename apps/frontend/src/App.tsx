@@ -7,7 +7,7 @@ import { ConfiguracionApetito, DetalleApetito } from './ApetitoRiesgo'
 import { consultaApetito } from './apetito'
 import type { NivelesApetito, VistaApetito } from './apetito'
 import EvaluacionMunicipal from './EvaluacionMunicipal'
-import { preguntarAsistente, useApiSitewise, useFichaMunicipal } from './useApiSitewise'
+import { avisoReglas, estadosMinimos, preguntarAsistente, useApiSitewise, useFichaMunicipal } from './useApiSitewise'
 import type { ActividadesApi, ComparacionApi, EvaluacionApi, MapaActividadApi, RespuestaAsistente } from './useApiSitewise'
 import { adaptarFicha, formatearIndicador, useIndicadores } from './useIndicadores'
 import type { DatosIndicadores } from './useIndicadores'
@@ -51,8 +51,8 @@ const pestanas = [
 
 const indicadoresResumen = [
   ['suelo_industrial_cartografiado_ha', 'Suelo cartografiado'],
-  ['dist_recta_eje_autovia_km', 'Distancia a autovía'],
-  ['dist_recta_ttm_km', 'Distancia a terminal de mercancías'],
+  ['dist_recta_eje_autovia_km', 'Distancia en línea recta al eje de autovía'],
+  ['dist_recta_ttm_km', 'Distancia en línea recta a terminal de mercancías'],
 ]
 
 const diferencias: Record<string, { sentido: number; texto: string }> = {
@@ -73,6 +73,10 @@ function Icono({ nombre }: { nombre: keyof typeof iconos }) {
 
 function normalizar(texto: string) {
   return texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es').trim()
+}
+
+function nombreParaBusqueda(nombre: string) {
+  return normalizar(nombre).replace(/^(.+), (el|la|los|las|els|les|es|sa|a|o|as|os)$/, '$2 $1')
 }
 
 function ValorIndicador({ datos, codigo, id }: { datos: DatosIndicadores; codigo: string; id: string }) {
@@ -225,9 +229,8 @@ function App() {
     Object.assign(datosComparados.indicadores, datos.indicadores)
     datosComparados.municipios[codigo] = datos.municipios[codigo] ?? {}
   })
-  const notaMunicipioMapa = notaDeMapa(
-    municipio ? puntuacionesMapa.get(municipio.cod_ine) : undefined, capaMapa.dimension,
-  )
+  const filaMunicipioMapa = municipio ? puntuacionesMapa.get(municipio.cod_ine) : undefined
+  const notaMunicipioMapa = notaDeMapa(filaMunicipioMapa, capaMapa.dimension)
   const resumen = useRef<HTMLElementTagNameMap['article']>(null)
   const contenido = useRef<HTMLElementTagNameMap['section']>(null)
   const campoBusqueda = useRef<HTMLInputElement>(null)
@@ -259,13 +262,13 @@ function App() {
     contenido.current?.focus()
   }
 
-  const textoBusqueda = normalizar(busqueda)
+  const textoBusqueda = nombreParaBusqueda(busqueda)
   const hayBusqueda = textoBusqueda.length >= 2
   const resultados = !hayBusqueda
     ? []
     : municipios
         .filter((item) =>
-          normalizar(item.nombre + ' ' + item.provincia).includes(textoBusqueda),
+          `${nombreParaBusqueda(item.nombre)} ${normalizar(item.provincia)}`.includes(textoBusqueda),
         )
         .slice(0, 20)
 
@@ -391,9 +394,7 @@ function App() {
                             ? 'No se pudo cargar esta capa.' : 'Cargando datos de la capa…'}</p>
                       )}
                       {capaMapa.dimension && mapaActividadApi.datos && (
-                        <p>Escala relativa de 0 a 100.
-                          {mapaActividadApi.datos.reglas_provisionales && ' Evaluación orientativa · Reglas provisionales.'}
-                        </p>
+                        <p>Escala relativa de 0 a 100. {avisoReglas(mapaActividadApi.datos.tipo_aprobacion, mapaActividadApi.datos.reglas_provisionales)}</p>
                       )}
                       {capaMapa.dimension && mapaActividadApi.datos && <p>{mapaActividadApi.datos.aviso_alcance}</p>}
                     </div>
@@ -475,6 +476,12 @@ function App() {
                                 <span className="nota-indicador">Nota parcial · Cobertura: {notaMunicipioMapa.confianza.toLocaleString('es-ES', {
                                   style: 'percent', maximumFractionDigits: 0,
                                 })}</span>
+                              )}
+                              {filaMunicipioMapa?.cumple_minimos && (
+                                <span className="nota-indicador">Mínimos del modelo · {estadosMinimos[filaMunicipioMapa.cumple_minimos]}</span>
+                              )}
+                              {!!filaMunicipioMapa?.criticos_sin_datos?.length && (
+                                <span className="nota-indicador">Evidencia crítica pendiente: {filaMunicipioMapa.criticos_sin_datos.join(', ')}</span>
                               )}
                             </dd>
                           </div>
@@ -679,9 +686,7 @@ function App() {
                   {evaluacionApi.estado === 'error' && <p role="alert">No se pudo obtener la evaluación de este municipio.</p>}
                   {evaluacionApi.datos && (
                     <>
-                      {evaluacionApi.datos.evaluacion.reglas_provisionales && (
-                        <p className="aviso-reglas">Evaluación orientativa · Reglas provisionales</p>
-                      )}
+                      <p className="aviso-reglas">{avisoReglas(evaluacionApi.datos.evaluacion.tipo_aprobacion, evaluacionApi.datos.evaluacion.reglas_provisionales)}</p>
                       <EvaluacionMunicipal evaluacion={evaluacionApi.datos.evaluacion} datos={datosFicha} />
                       <p className="nota-actividad">{evaluacionApi.datos.aviso_alcance}</p>
                     </>
@@ -726,7 +731,7 @@ function App() {
                         ))}
                       </table>
                     </div>
-                    <p className="nota-pequena">Las distancias se miden en línea recta. El suelo cartografiado indica superficie industrial registrada en el catálogo.</p>
+                    <p className="nota-pequena">Las distancias son en línea recta. El suelo cartografiado es superficie municipal registrada y no acredita parcelas disponibles, continuas o aptas.</p>
                   </>
                 )}
               </article>
@@ -780,9 +785,7 @@ function App() {
                 {comparacionApi.estado === 'error' && <p role="alert">No se pudo obtener la comparación por actividad.</p>}
                 {comparacionApi.datos && (
                   <>
-                    {comparacionApi.datos.reglas_provisionales && (
-                      <p className="aviso-reglas">Evaluación orientativa · Reglas provisionales</p>
-                    )}
+                    <p className="aviso-reglas">{avisoReglas(comparacionApi.datos.tipo_aprobacion, comparacionApi.datos.reglas_provisionales)}</p>
                     <div className="evaluaciones-comparadas">
                       {comparacionApi.datos.evaluaciones.map(({ municipio: item, evaluacion }) => (
                         <section key={item.cod_ine}>

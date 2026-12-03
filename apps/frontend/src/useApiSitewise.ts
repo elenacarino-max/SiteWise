@@ -1,7 +1,15 @@
 import { useEffect, useState } from 'react'
 import type { NivelesApetito } from './apetito'
 
-export type Actividad = { actividad: string; estado_reglas: string; version_reglas: string }
+export type TipoAprobacion = 'firmadas_piloto' | 'aprobadas_internamente' | 'pendientes'
+export type Actividad = { actividad: string; estado_reglas: string; version_reglas: string; tipo_aprobacion?: TipoAprobacion | null }
+
+export function avisoReglas(tipo?: TipoAprobacion | null, provisionales = false) {
+  if (tipo === 'firmadas_piloto') return 'Reglas firmadas del piloto.'
+  if (tipo === 'aprobadas_internamente') return 'Criterios preliminares aprobados por el equipo. Calibración sectorial externa pendiente.'
+  if (provisionales || tipo === 'pendientes') return 'Evaluación orientativa con reglas pendientes de aprobación.'
+  return ''
+}
 export type ActividadesApi = { actividades: Actividad[]; aviso: string }
 
 export type FichaMunicipalApi = {
@@ -25,6 +33,12 @@ export type FichaMunicipalApi = {
 
 export type EstadoMinimo = 'cumple' | 'no_cumple' | 'no_evaluable'
 
+export const estadosMinimos: Record<EstadoMinimo, string> = {
+  cumple: 'Cumple',
+  no_cumple: 'No cumple',
+  no_evaluable: 'No evaluable',
+}
+
 export type Nota = {
   nota: number | null
   estado: 'calculada' | 'calculada_parcial' | 'no_evaluable' | 'sin_reglas'
@@ -47,6 +61,9 @@ export type Evaluacion = {
   cumple_minimos: EstadoMinimo
   motivo_minimos: string
   reglas_provisionales: boolean
+  tipo_aprobacion?: TipoAprobacion | null
+  indicadores_criticos?: { id_indicador: string; nombre: string; estado: 'utilizable' | 'aproximado' | 'no_evaluable'; motivo: string }[]
+  verificaciones_pendientes?: string
   minimos: { id_indicador: string; estado: EstadoMinimo; aviso: string; motivo: string }[]
 }
 
@@ -59,12 +76,14 @@ export type EvaluacionApi = {
 export type ComparacionApi = {
   evaluaciones: EvaluacionApi[]
   reglas_provisionales: boolean
+  tipo_aprobacion?: TipoAprobacion | null
   aviso_alcance: string
   aviso_comparacion: string
 }
 
 export type FilaMapaApi = {
   cod_ine: string
+  cumple_minimos?: EstadoMinimo
   apetito_estado?: string | null
   riesgo_nota: number | null
   riesgo_estado: Nota['estado']
@@ -72,12 +91,14 @@ export type FilaMapaApi = {
   atractivo_nota: number | null
   atractivo_estado: Nota['estado']
   atractivo_confianza: number
+  criticos_sin_datos?: string[]
 }
 
 export type MapaActividadApi = {
   filas: FilaMapaApi[]
   resumen_apetito?: Record<string, number> | null
   reglas_provisionales: boolean
+  tipo_aprobacion?: TipoAprobacion | null
   aviso_alcance: string
 }
 

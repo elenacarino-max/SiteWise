@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { useApiSitewise } from './useApiSitewise'
-import type { EstadoMinimo, FilaMapaApi } from './useApiSitewise'
+import { avisoReglas, estadosMinimos, useApiSitewise } from './useApiSitewise'
+import type { EstadoMinimo, FilaMapaApi, TipoAprobacion } from './useApiSitewise'
 import type { Municipio } from './municipiosEjemplo'
 import { ResumenApetito } from './ApetitoRiesgo'
 import { nombreEstadoApetito } from './apetito'
@@ -16,16 +16,12 @@ export type RespuestaRanking = {
   sin_nota: number
   filas: FilaRanking[]
   reglas_provisionales: boolean
+  tipo_aprobacion?: TipoAprobacion | null
   aviso_alcance: string
   resumen_apetito?: Record<string, number> | null
 }
 
 const porPagina = 20
-const requisitos: Record<EstadoMinimo, string> = {
-  cumple: 'Cumple',
-  no_cumple: 'No cumple',
-  no_evaluable: 'No evaluable',
-}
 
 export default function RankingActividad({ actividad, consultaRiesgo, onVerFicha, onComparar, estaGuardado, comparacionLlena }: {
   actividad: string
@@ -45,6 +41,7 @@ export default function RankingActividad({ actividad, consultaRiesgo, onVerFicha
   for (const [clave, valor] of new URLSearchParams(consultaRiesgo)) params.set(clave, valor)
   const resultado = useApiSitewise<RespuestaRanking>(`/actividades/${encodeURIComponent(actividad)}/ranking?${params}`)
   const ranking = resultado.datos
+  const estadoReglas = avisoReglas(ranking?.tipo_aprobacion, ranking?.reglas_provisionales)
   const nombreDimension = dimension === 'atractivo' ? 'Atractivo relativo' : 'Riesgo relativo'
 
   return (
@@ -60,7 +57,7 @@ export default function RankingActividad({ actividad, consultaRiesgo, onVerFicha
         </select>
       </div>
       {resultado.estado === 'error' && <p role="alert">No se pudo cargar el ranking de esta actividad.</p>}
-      {ranking?.reglas_provisionales && <p className="aviso-reglas">Evaluación orientativa · Reglas provisionales</p>}
+      {estadoReglas && <p className="aviso-reglas">{estadoReglas}</p>}
       <ResumenApetito resumen={ranking?.resumen_apetito} />
       <p role="status" className="nota-actividad">
         {resultado.estado === 'cargando' && 'Cargando ranking…'}
@@ -77,7 +74,7 @@ export default function RankingActividad({ actividad, consultaRiesgo, onVerFicha
               <tr>
                 <th scope="col">Municipio</th>
                 <th scope="col" aria-sort={dimension === 'riesgo' ? 'ascending' : 'descending'}>{nombreDimension}</th>
-                <th scope="col">Requisitos mínimos</th>
+                <th scope="col">Mínimos del modelo</th>
                 {consultaRiesgo && <th scope="col">Apetito de riesgo</th>}
                 <th scope="col">Acciones</th>
               </tr>
@@ -100,7 +97,11 @@ export default function RankingActividad({ actividad, consultaRiesgo, onVerFicha
                           .toLocaleString('es-ES', { style: 'percent', maximumFractionDigits: 0 })}</span>
                       )}
                     </td>
-                    <td>{requisitos[fila.cumple_minimos]}</td>
+                    <td>{estadosMinimos[fila.cumple_minimos]}
+                      {!!fila.criticos_sin_datos?.length && (
+                        <span className="provincia-ranking">Evidencia crítica pendiente: {fila.criticos_sin_datos.join(', ')}</span>
+                      )}
+                    </td>
                     {consultaRiesgo && <td>{fila.apetito_estado && nombreEstadoApetito(fila.apetito_estado)}</td>}
                     <td><div className="acciones-municipio">
                       <button type="button" aria-label={`Ver ficha de ${fila.nombre}`} onClick={() => onVerFicha(municipio)}>Ver ficha</button>
