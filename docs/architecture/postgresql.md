@@ -7,7 +7,7 @@ selecciona los CSV de la última entrega completa habilitada según el [arranque
 
 1. Instalar el soporte: `python -m pip install -e ".[db]"`
 2. Arrancar la base de datos: `docker compose up -d db` (usa las variables `POSTGRES_*` de `.env`).
-3. Cargar el dataset. El cargador sustituye las tablas del esquema indicado en una transacción.
+3. Hacer la primera carga del dataset en un esquema sin tablas de SiteWise.
    Por defecto selecciona la misma entrega que la API en modo CSV: `SITEWISE_DATA_DIR` si se ha definido,
    o la entrega completa más reciente habilitada. Usa `valores_app.csv` cuando está disponible.
 
@@ -15,7 +15,8 @@ selecciona los CSV de la última entrega completa habilitada según el [arranque
    python -m sitewise.db.cargador
    ```
 
-   Usa `--datos RUTA` para cargar explícitamente otra entrega.
+   Usa `--datos RUTA` para elegir la entrega de esa primera carga. `--esquema NOMBRE` permite
+   cargar en un esquema distinto. Si ya hay tablas de SiteWise, consulta el comportamiento descrito más abajo.
 
 4. Arrancar la API apuntando a la base (Git Bash):
 
@@ -30,6 +31,51 @@ selecciona los CSV de la última entrega completa habilitada según el [arranque
 
 Variables: `SITEWISE_DATABASE_URL` (activa PostgreSQL) y `SITEWISE_DB_SCHEMA` (esquema, por defecto `public`).
 El cargador, si no se le da `--url`, usa `SITEWISE_DATABASE_URL` o monta la dirección con `POSTGRES_*`.
+
+## Identificar y actualizar una entrega
+
+### Comportamiento implementado
+
+- En un esquema sin tablas de SiteWise, el cargador crea y carga las tablas en una transacción.
+- Si existen las tablas principales y el conjunto de tablas de perfiles es coherente, el cargador
+  devuelve `omitido: true` con los recuentos existentes. Conserva los datos y tampoco añade tablas
+  opcionales que falten. Pasar otro `--datos` o `--perfiles` no sustituye la entrega.
+- Si falta alguna tabla principal o existe solo una de las dos tablas de perfiles, el cargador se
+  detiene con un error y conserva lo que hay. La comprobación de tablas no certifica que las
+  columnas o los datos del esquema correspondan a una entrega nueva.
+
+### Cómo comprobar qué está cargado
+
+1. Identifica la conexión y el esquema que utiliza el proceso de la API. Revisa
+   `SITEWISE_DATABASE_URL` y `SITEWISE_DB_SCHEMA` (por defecto, `public`) en su configuración.
+2. Usa `/health` para confirmar el origen y comparar los recuentos de municipios, indicadores y
+   observaciones con el registro de la carga. `perfiles_version` identifica el modelo de
+   perfiles. `valores_fichero` se informa en modo CSV. Ninguno identifica la entrega de PostgreSQL.
+3. Para identificar una entrega con certeza, busca el registro de la primera carga satisfactoria
+   para esa base y esquema. Debe indicar qué carpeta y ficheros se cargaron. Si falta ese registro,
+   compara en solo lectura el contenido del esquema con las entregas candidatas, incluidos los
+   valores y los campos de procedencia. Los recuentos y las fechas por sí solos permiten acotar
+   candidatos, pero no confirmar una versión.
+
+### Propuesta de actualización segura, pendiente de aprobación
+
+El cargador admite una primera carga en otro esquema. SiteWise no automatiza la promoción de
+entregas, el respaldo ni la reversión. Para una futura actualización, el equipo debe aprobar este
+procedimiento antes de aplicarlo:
+
+1. Registrar el origen y el esquema activos, preparar una copia de seguridad y verificar que se
+   puede restaurar. Identificar la nueva entrega y dejar constancia de las huellas SHA-256 de los
+   CSV y de los complementos que se van a cargar.
+2. Cargar en un esquema nuevo, con nombre de versión, mediante la opción existente `--esquema` y
+   la ruta explícita `--datos`. Mantener intacto el esquema activo.
+3. Validar en un entorno de prueba los recuentos y los resultados de fichas, perfiles, municipios
+   cercanos y scoring. Solo tras la aprobación, configurar el proceso de la API para leer el
+   esquema validado y reiniciarlo para que vuelva a cargar los datos en memoria.
+4. Conservar el esquema anterior y la copia de seguridad durante el periodo acordado. La vuelta
+   al esquema anterior requiere restaurar la configuración de lectura y reiniciar la API.
+
+Quedan pendientes un identificador persistente de la entrega cargada y un procedimiento aprobado
+de cambio de esquema por entorno. Los pasos anteriores no constituyen una migración automática.
 
 ## Qué hay en la base
 
@@ -47,16 +93,18 @@ dato (nunca 0) y `estado` explica por qué. `valores` tiene claves foráneas a m
 Si en `data/reference/` están los CSV de perfiles (`--perfiles OTRA_CARPETA` para cambiarla), el cargador añade
 dos tablas más en la misma transacción: `perfiles_definicion` (una fila por perfil: nombre, descripción y
 medianas) y `perfiles_municipios` (una por municipio, con `cod_ine` como clave y clave foránea a `municipios`).
-Los perfiles son opcionales: si no están los CSV, la carga sigue y la API devuelve `perfil: null`. Si Helen
-saca una versión nueva (v02), se vuelve a ejecutar el cargador (se usa la versión más alta). Si los perfiles
-incluyen un municipio que no está en el dataset, la carga se detiene con un error claro.
+Los perfiles son opcionales: si no están los CSV en la primera carga, la API devuelve
+`perfil: null`. El cargador selecciona la mayor versión disponible al crear las tablas. Para
+incorporar perfiles nuevos a una base existente hace falta validar y promover otra entrega.
+Si los perfiles incluyen un municipio que no está en el dataset, la primera carga se detiene.
 
 Del mismo modo, si está `municipios_cercanos_vNN.csv` (los 5 municipios más próximos de cada uno, de Helen) se crea la
 tabla opcional `municipios_cercanos` (`cod_ine`, `cod_ine_cercano`, `posicion`, `distancia_km`; las dos claves van a `municipios`).
 Es independiente de los perfiles: se carga o no por separado.
 
-Si la base se cargó con una versión anterior del cargador, faltan columnas (las de las estimaciones del
-notebook 09): la API lo avisa con un error claro y basta con volver a ejecutar el cargador.
+Una base creada con una versión antigua puede carecer de columnas de estimaciones del notebook 09.
+Ejecutar otra vez el cargador sobre el mismo esquema no las añade. Se requiere preparar una
+entrega en un esquema nuevo o una migración explícita que el equipo apruebe.
 
 ## Cómo lee la API
 
