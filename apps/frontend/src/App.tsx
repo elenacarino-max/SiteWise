@@ -802,13 +802,13 @@ function App() {
                   <p>{comparados.length} de 3 municipios seleccionados</p>
                 </div>
                 <div className="acciones-comparar">
-                  {comparados.length >= 2 && actividadSeleccionada && (
+                  {comparados.length >= 2 && actividad && (
                     <button
                       type="button"
                       className="boton-secundario"
                       disabled={generandoPdf}
                       onClick={async () => {
-                        if (comparados.length < 2 || !actividadSeleccionada || generandoPdf) return
+                        if (comparados.length < 2 || !actividad || generandoPdf) return
                         setGenerandoPdf(true)
                         setErrorPdf('')
                         try {
@@ -818,7 +818,7 @@ function App() {
                           const codigos = comparados.map((m) => m.cod_ine)
                           const cuerpo: Record<string, unknown> = {
                             municipios: codigos,
-                            actividad: actividadSeleccionada,
+                            actividad,
                           }
                           if (Object.keys(nivelesActivos).length > 0) {
                             cuerpo.apetito = nivelesActivos
@@ -836,7 +836,7 @@ function App() {
                           const url = URL.createObjectURL(blob)
                           const enlace = document.createElement('a')
                           enlace.href = url
-                          enlace.download = `comparativa_${codigos.join('_')}_${actividadSeleccionada}.pdf`
+                          enlace.download = `comparativa_${codigos.join('_')}_${actividad}.pdf`
                           document.body.appendChild(enlace)
                           enlace.click()
                           enlace.remove()
