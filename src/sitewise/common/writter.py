@@ -15,7 +15,7 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import HRFlowable, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 logger = logging.getLogger(__name__)
 
@@ -56,11 +56,21 @@ class SiteWiseReportWritter:
         "\u2026": "...",
     })
 
+    # Los exponentes y subíndices Unicode no existen en la fuente estándar (salen como cuadro negro
+    # o desaparecen). Se pasan a las etiquetas <super> y <sub> de ReportLab.
+    _A_SUPER = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻", "0123456789+-")
+    _A_SUB = str.maketrans("₀₁₂₃₄₅₆₇₈₉₊₋", "0123456789+-")
+    _RE_SUPER = re.compile("[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+")
+    _RE_SUB = re.compile("[₀₁₂₃₄₅₆₇₈₉₊₋]+")
+
     @classmethod
     def _formatear_inline(cls, texto: str) -> str:
         normalizado = texto.translate(cls._REEMPLAZOS_UNICODE)
         seguro = escape(normalizado)
+        seguro = cls._RE_SUPER.sub(lambda m: f"<super>{m.group().translate(cls._A_SUPER)}</super>", seguro)
+        seguro = cls._RE_SUB.sub(lambda m: f"<sub>{m.group().translate(cls._A_SUB)}</sub>", seguro)
         seguro = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", seguro)
+        seguro = re.sub(r"(?<![\*\w])\*(?!\s)([^*]+?)(?<!\s)\*(?![\*\w])", r"<i>\1</i>", seguro)
         seguro = re.sub(r"`(.+?)`", r"<font name='Courier'>\1</font>", seguro)
         return seguro
 
@@ -163,14 +173,19 @@ class SiteWiseReportWritter:
                     story.append(Spacer(1, 6))
                 continue
 
-            if linea.startswith("### "):
-                story.append(Paragraph(self._formatear_inline(linea[4:]), estilo_h3))
-            elif linea.startswith("## "):
-                story.append(Paragraph(self._formatear_inline(linea[3:]), estilo_h2))
-            elif linea.startswith("# "):
-                story.append(Paragraph(self._formatear_inline(linea[2:]), estilo_h2))
+            encabezado = re.match(r"^(#{1,6})\s+(.+)$", linea)
+            if encabezado:
+                estilo = estilo_h3 if len(encabezado.group(1)) >= 3 else estilo_h2
+                story.append(Paragraph(self._formatear_inline(encabezado.group(2)), estilo))
+            elif re.fullmatch(r"(-{3,}|\*{3,}|_{3,})", linea):
+                story.append(HRFlowable(width="100%", thickness=0.4, color=colors.HexColor("#BCCCDC"),
+                                        spaceBefore=4, spaceAfter=6))
             elif linea.startswith(("- ", "* ")):
                 story.append(Paragraph(f"• {self._formatear_inline(linea[2:])}", estilo_lista))
+            elif re.match(r"^\d+[.)]\s", linea):
+                story.append(Paragraph(self._formatear_inline(linea), estilo_lista))
+            elif linea.startswith(">"):
+                story.append(Paragraph(self._formatear_inline(linea.lstrip("> ").strip()), estilo_lista))
             else:
                 story.append(Paragraph(self._formatear_inline(linea), estilo_cuerpo))
             i += 1
