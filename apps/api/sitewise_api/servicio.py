@@ -219,6 +219,7 @@ class Servicio:
                 atractivo_estado=e.evaluacion.atractivo.estado,
                 atractivo_confianza=e.evaluacion.atractivo.confianza,
                 cumple_minimos=e.evaluacion.cumple_minimos.value,
+                criticos_sin_datos=e.evaluacion.criticos_sin_datos,
             )
             for e in evaluaciones
         ]
@@ -249,6 +250,7 @@ class Servicio:
             actividad=actividad,
             version_reglas=primera.version_reglas,
             reglas_provisionales=primera.reglas_provisionales,
+            tipo_aprobacion=primera.tipo_aprobacion,
             resumen=resumen,
             indicadores=indicadores,
             evaluaciones=evaluaciones,
@@ -279,6 +281,7 @@ class Servicio:
                             atractivo_estado=ev.atractivo.estado,
                             atractivo_confianza=ev.atractivo.confianza,
                             cumple_minimos=ev.cumple_minimos.value,
+                            criticos_sin_datos=ev.criticos_sin_datos,
                         ))
                     self._cache_actividades[actividad] = filas
         return self._cache_actividades[actividad]
@@ -330,6 +333,7 @@ class Servicio:
             resumen_apetito=resumen,
             version_reglas=version,
             reglas_provisionales=provisionales,
+            tipo_aprobacion=self.reglas.tipo_aprobacion(actividad),
         )
 
     def mapa(self, actividad, provincia, ccaa, cumple_minimos, niveles=None, vista="compatibles") -> RespuestaMapa:
@@ -343,4 +347,5 @@ class Servicio:
             resumen_apetito=resumen,
             version_reglas=version,
             reglas_provisionales=provisionales,
+            tipo_aprobacion=self.reglas.tipo_aprobacion(actividad),
         )

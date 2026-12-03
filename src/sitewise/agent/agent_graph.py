@@ -9,7 +9,7 @@ from typing import Any
 from langgraph.graph import END, START, StateGraph
 
 from sitewise.agent.analyzer import ErrorModeloAnalista, SiteWiseAgentDirect
-from sitewise.agent.schemas import SiteWiseGraphState
+from sitewise.agent.schemas import AlcanceEvaluacion, SiteWiseGraphState
 from sitewise.agent.supervisor import SiteWiseSupervisor
 
 logger = logging.getLogger(__name__)
@@ -61,14 +61,17 @@ class SiteWiseGraphOrchestrator:
             return {
                 "fallo_analista": exc.codigo, "reintentar_en": exc.reintentar_en,
                 "is_approved": False,
+                "alcance": AlcanceEvaluacion.NO_VERIFICABLE,
             }
 
+        alcance = self.analyst.alcance
         return {
             "agent_response": response_text,
             "context_docs": docs,
             "fallo_analista": None,
             "reintentar_en": None,
-            "requires_supervision": bool(docs),
+            "requires_supervision": bool(docs) or alcance == AlcanceEvaluacion.NO_VERIFICABLE,
+            "alcance": alcance if isinstance(alcance, AlcanceEvaluacion) else AlcanceEvaluacion.GENERAL,
         }
 
     def node_supervisor(self, state: SiteWiseGraphState) -> dict[str, Any]:
@@ -82,6 +85,7 @@ class SiteWiseGraphOrchestrator:
             ),
             agent_response=state["agent_response"],
             context_docs=state.get("context_docs", []),
+            alcance=state.get("alcance", AlcanceEvaluacion.GENERAL),
         )
 
         feedback_list = list(state.get("feedback_history", []))
@@ -100,10 +104,10 @@ class SiteWiseGraphOrchestrator:
 
         if not veredicto.aprobado:
             logger.warning(
-                "Rechazo del Juez (iteración %d) | Logística adecuada=%s | Motivo: %s",
+                "Rechazo del Juez (iteración %d) | Logística adecuada=%s | Fallo técnico=%s",
                 revision_count,
                 veredicto.analisis_logistica_adecuado,
-                veredicto.feedback_mejora or "Sin detalle adicional",
+                veredicto.fallo_tecnico,
             )
 
         return {
@@ -215,6 +219,7 @@ class SiteWiseGraphOrchestrator:
             "fallo_analista": None,
             "reintentar_en": None,
             "requires_supervision": False,
+            "alcance": AlcanceEvaluacion.GENERAL,
             "final_output": "",
         }
 

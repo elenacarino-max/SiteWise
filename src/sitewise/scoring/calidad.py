@@ -31,8 +31,8 @@ ESTADOS_APROXIMADOS = frozenset({"aproximado", "aproximado_modelo"})
 
 
 def es_nulo(valor: float | None) -> bool:
-    """True si no hay valor: None o NaN (pandas usa NaN para los huecos)."""
-    return valor is None or (isinstance(valor, float) and math.isnan(valor))
+    """Descarta valores ausentes y números no finitos. El cero es un dato válido."""
+    return valor is None or not math.isfinite(valor)
 
 
 def es_aproximado(estado: str | None, nivel_origen: str | None) -> bool:

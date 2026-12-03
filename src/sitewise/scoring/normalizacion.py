@@ -26,7 +26,7 @@ class Normalizador:
         valor = pd.to_numeric(observaciones["valor"], errors="coerce")  # texto raro -> NaN
 
         # Me quedo solo con los valores utilizables: con número y sin estado "sin valor".
-        mascara = valor.notna() & ~pd.Series(estado, index=observaciones.index).isin(ESTADOS_SIN_VALOR)
+        mascara = np.isfinite(valor) & ~pd.Series(estado, index=observaciones.index).isin(ESTADOS_SIN_VALOR)
         utiles = pd.DataFrame({"id": observaciones["id_indicador"], "valor": valor})[mascara]
 
         # Guardo, para cada indicador, sus valores ordenados de menor a mayor.

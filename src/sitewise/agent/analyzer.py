@@ -5,10 +5,10 @@ y evaluación de riesgos de SiteWise con Groq, RAG y soporte para feedback del s
 
 import json
 import logging
-import math
 import os
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 from urllib.error import URLError
 from urllib.parse import urlencode
@@ -19,6 +19,11 @@ from groq import Groq, RateLimitError
 from pydantic import ValidationError
 
 from sitewise.agent.contexto import abreviar, limitar_fragmentos
+from sitewise.agent.groq_errores import (
+    GeneracionIncompleta,
+    comprobar_generacion,
+    segundos_reintento,
+)
 from sitewise.agent.prompts import (
     ANALYST_FEEDBACK_HISTORY_TEMPLATE,
     ANALYST_FEEDBACK_TEMPLATE,
@@ -27,13 +32,14 @@ from sitewise.agent.prompts import (
 )
 from sitewise.agent.schemas import (
     AGENT_TOOLS_SCHEMA,
+    AlcanceEvaluacion,
     BuscarMunicipiosSchema,
     ConsultarApetitoSchema,
     ConsultarMetodologiaSchema,
     ConsultarMunicipioPorINESchema,
     ConsultarScoringSchema,
+    ResolverMunicipioSchema,
 )
-from sitewise.common.prompt_tracer import guardar_traza_prompt
 
 if TYPE_CHECKING:
     from sitewise.rag.retriever import SiteWiseRetriever
@@ -44,19 +50,125 @@ NOTA_SUELO_CARTOGRAFIADO = (
     "Las hectáreas de suelo industrial de esta ficha son superficie cartografiada en el catálogo. "
     "La ficha no informa de suelo libre, disponibilidad de parcelas ni aptitud urbanística."
 )
+INDICADORES_RIESGO = {
+    "estres_hidrico_pct": "Estrés hídrico",
+    "agotamiento_hidrico_pct": "Agotamiento hídrico",
+    "agua_subterranea_mal_estado_cuantitativo_pct": "Acuíferos: mal estado cuantitativo",
+    "agua_subterranea_mal_estado_quimico_pct": "Acuíferos: mal estado químico",
+    "siniestros_forestales_100km2_2006_2015": "Incendios EGIF: tasa por 100 km²",
+    "incendios_ge1ha_registrados_2002_2021_n": "Incendios Civio de al menos 1 ha",
+    "eventos_cnih_2000_2023_n": "Eventos extremos registrados por CNIH",
+    "jrc_t100_area_positiva_pct": "Huella municipal de inundación modelizada JRC T100",
+}
+LIMITE_SALIDA_ANALISTA = 700
+
+
+@dataclass(frozen=True)
+class FichaSinScoring:
+    municipio: str
+    cod_ine: str
+    actividad: str
+    indicadores: tuple[str, ...]
+
+    def redactar(self) -> str:
+        actividad = self.actividad.replace("_", " ")
+        indicadores = "\n".join(f"- {indicador}" for indicador in self.indicadores)
+        return (
+            f"**{self.municipio} (INE {self.cod_ine})**\n\n"
+            f"SiteWise no dispone de una evaluación específica para la actividad «{actividad}».\n\n"
+            f"**Indicadores municipales de SiteWise**\n\n{indicadores}\n\n"
+            "Estos datos describen el municipio. No acreditan la disponibilidad de parcelas, "
+            "el suministro de agua ni la aptitud para esa actividad. Las distancias en línea recta "
+            "no acreditan accesos efectivos."
+        )
+
+
+@dataclass(frozen=True)
+class FichaConScoring:
+    municipio: str
+    cod_ine: str
+    actividad: str
+    evaluacion: dict[str, Any]
+    aviso_alcance: str
+    riesgos: tuple[str, ...]
+
+    def cautelas(self) -> list[str]:
+        lineas = []
+        tipo = self.evaluacion.get("tipo_aprobacion")
+        if tipo == "aprobadas_internamente":
+            lineas.append("Criterios preliminares aprobados por el equipo, pendientes de calibración sectorial externa.")
+        elif tipo == "firmadas_piloto":
+            lineas.append("Reglas firmadas del piloto.")
+        elif self.evaluacion.get("reglas_provisionales"):
+            lineas.append("Evaluación con reglas provisionales.")
+        lagunas = [
+            f"{dato['nombre']} ({dato['motivo']})" for dato in self.evaluacion.get("indicadores_criticos", [])
+            if dato["estado"] != "utilizable"
+        ]
+        if lagunas:
+            lineas.append(f"Valoración no concluyente en estos aspectos críticos: {', '.join(lagunas)}.")
+        if verificaciones := self.evaluacion.get("verificaciones_pendientes"):
+            coberturas = ", ".join(f"{d} {self.evaluacion[d]['confianza']:.0%}" for d in ("atractivo", "riesgo"))
+            lineas.append(f"Cobertura ponderada: {coberturas}.")
+            lineas.append(verificaciones)
+        return lineas
+
+    def redactar(self, *, incluir_riesgos: bool) -> str:
+        lineas = [f"**{self.municipio} (INE {self.cod_ine}) — {self.actividad.replace('_', ' ')}**"]
+        for dimension in ("riesgo", "atractivo"):
+            nota = self.evaluacion[dimension]
+            valor = nota["nota"]
+            texto = f"{valor}/100 ({nota['estado']})" if valor is not None else nota["estado"]
+            lineas.append(f"- {dimension.capitalize()} relativo: {texto}. {nota['motivo']}".rstrip())
+        if estado := self.evaluacion.get("cumple_minimos"):
+            lineas.append(f"- Cumplimiento de mínimos: {estado}. {self.evaluacion.get('motivo_minimos', '')}".rstrip())
+        for minimo in self.evaluacion.get("minimos", []):
+            nombre = minimo["id_indicador"].replace("_", " ")
+            unidad = minimo["unidad"]
+            if minimo["operador"] is not None and minimo["umbral"] is not None:
+                requisito = f" ({minimo['operador']} {minimo['umbral']} {unidad})"
+            else:
+                requisito = ""
+            valor = minimo["valor"]
+            dato = ("sin dato utilizable para el mínimo" if minimo["estado"] == "no_evaluable" or valor is None
+                    else f"{valor} {unidad}".strip())
+            if minimo["aproximado"]:
+                dato += " (aproximado)"
+            aviso = minimo["aviso"] or minimo["motivo"]
+            lineas.append(f"  - {nombre}{requisito}: {dato}, {minimo['estado']}. {aviso}".rstrip())
+        lineas.extend(f"- {cautela}" for cautela in self.cautelas())
+        if incluir_riesgos and self.riesgos:
+            lineas.extend(("", "**Riesgos del municipio**", *(f"- {riesgo}" for riesgo in self.riesgos)))
+        lineas.extend(("", self.aviso_alcance))
+        return "\n".join(lineas).strip()
+
+
+def _resumir_indicadores(indicadores: list[dict[str, Any]], nombres: dict[str, str]) -> list[str]:
+    por_id = {dato["id_indicador"]: dato for dato in indicadores}
+    resumen = []
+    for codigo, nombre in nombres.items():
+        dato = por_id.get(codigo, {})
+        valor = dato.get("valor")
+        procedencia = ", ".join(filter(None, (dato.get("fuente_id"), dato.get("fecha_dato"))))
+        if valor is None or not dato.get("utilizable"):
+            motivo = dato.get("motivo_no_utilizable") or "sin dato utilizable"
+            descripcion = f"no evaluable ({motivo})"
+        else:
+            descripcion = f"{valor} {dato.get('unidad') or ''}".rstrip()
+            if dato.get("estimado"):
+                descripcion += " (estimado)"
+            elif dato.get("aproximado"):
+                descripcion += " (aproximado)"
+        resumen.append(f"{nombre}: {descripcion}" + (f" [{procedencia}]" if procedencia else ""))
+    return resumen
 
 
 class ErrorModeloAnalista(RuntimeError):
     def __init__(self, causa: Exception):
         self.codigo = "limite" if isinstance(causa, RateLimitError) else "error"
-        self.reintentar_en = None
-        if isinstance(causa, RateLimitError):
-            try:
-                segundos = float(causa.response.headers.get("retry-after", ""))
-                if math.isfinite(segundos) and segundos >= 0:
-                    self.reintentar_en = max(1, math.ceil(segundos))
-            except ValueError:
-                pass
+        if isinstance(causa, GeneracionIncompleta):
+            self.codigo = "generacion_incompleta"
+        self.reintentar_en = segundos_reintento(causa) if isinstance(causa, RateLimitError) else None
         super().__init__("El modelo analista no pudo responder.")
 
 
@@ -72,20 +184,6 @@ def _mensajes_para_modelo(messages: list[Any]) -> list[Any]:
     return salida
 
 
-def _mensajes_sin_historial_para_traza(
-    messages: list[Any],
-    cantidad_historial: int,
-) -> list[Any]:
-    """Evita persistir el historial completo al registrar trazas de depuración."""
-    if not cantidad_historial:
-        return messages
-    return [
-        *messages[:2],
-        {"role": "system", "content": f"[{cantidad_historial} mensajes previos omitidos de la traza]"},
-        *messages[2 + cantidad_historial:],
-    ]
-
-
 class SiteWiseAnalyzer:
     """Agente analista experto en recomendación de emplazamientos empresariales y evaluación de riesgos."""
 
@@ -97,11 +195,14 @@ class SiteWiseAnalyzer:
         retriever: "SiteWiseRetriever | None" = None,
         consultar_apetito: Callable[[str, dict[str, int]], dict] | None = None,
         consultar_scoring: Callable[[str, str], dict] | None = None,
+        resolver_municipio: Callable[[str, str | None], dict] | None = None,
     ):
         self.client = Groq(api_key=os.getenv("GROQ_API_KEY"))
         self.model = model_name or os.getenv("GROQ_MODEL", "llama-3.1-8b-instant")
         self.consultar_apetito = consultar_apetito
         self.consultar_scoring = consultar_scoring
+        self.resolver_municipio = resolver_municipio
+        self.codigos_ine_verificados: set[str] = set()
         if retriever is not None:
             self.retriever = retriever
         else:
@@ -109,6 +210,49 @@ class SiteWiseAnalyzer:
 
             self.retriever = SiteWiseRetriever()
         self.ultimos_datos_recuperados: list[str] = []
+        self._alcances: set[AlcanceEvaluacion] = set()
+        self._fichas_sin_scoring: dict[tuple[str, str], FichaSinScoring] = {}
+        self._fichas_con_scoring: dict[tuple[str, str], FichaConScoring] = {}
+
+    def respuesta_sin_scoring(self) -> str | None:
+        """Compone la salida cuando alguna combinación carece de scoring sectorial."""
+        if not self._fichas_sin_scoring:
+            return None
+        municipios_con_perfil = {ficha.cod_ine for ficha in self._fichas_sin_scoring.values()}
+        bloques = [
+            ficha.redactar(incluir_riesgos=ficha.cod_ine not in municipios_con_perfil)
+            for ficha in self._fichas_con_scoring.values()
+        ]
+        bloques.extend(ficha.redactar() for ficha in self._fichas_sin_scoring.values())
+        return "\n\n".join(bloques)
+
+    def _respuesta_sectorial_verificada(self) -> str | None:
+        fichas = list(self._fichas_con_scoring.values())
+        if len(fichas) > 1 or any(
+            any(dato["estado"] == "no_evaluable" for dato in ficha.evaluacion.get("indicadores_criticos", []))
+            or (ficha.evaluacion.get("minimos") and ficha.evaluacion.get("cumple_minimos") != "cumple")
+            for ficha in fichas
+        ):
+            return "\n\n".join(ficha.redactar(incluir_riesgos=True) for ficha in fichas)
+        return None
+
+    def _anadir_cautelas_sectoriales(self, texto: str) -> str:
+        ficha = next(iter(self._fichas_con_scoring.values()), None)
+        if texto and ficha and ficha.evaluacion.get("verificaciones_pendientes"):
+            return "\n\n".join((texto, " ".join(ficha.cautelas()), ficha.aviso_alcance))
+        return texto
+
+    @property
+    def alcance(self) -> AlcanceEvaluacion:
+        if self._alcances.issuperset({AlcanceEvaluacion.SECTORIAL, AlcanceEvaluacion.SIN_SCORING}):
+            return AlcanceEvaluacion.MIXTO
+        for alcance in (
+            AlcanceEvaluacion.SECTORIAL, AlcanceEvaluacion.SIN_SCORING,
+            AlcanceEvaluacion.ACLARACION, AlcanceEvaluacion.NO_VERIFICABLE,
+        ):
+            if alcance in self._alcances:
+                return alcance
+        return AlcanceEvaluacion.GENERAL
 
     def tool_buscar_municipios(
         self,
@@ -139,6 +283,9 @@ class SiteWiseAnalyzer:
         salida = []
         for i, res in enumerate(resultados, 1):
             meta = res["metadata"]
+            cod_ine = str(meta.get("cod_ine", ""))
+            if len(cod_ine) == 5 and cod_ine.isascii() and cod_ine.isdigit() and meta.get("nombre"):
+                self.codigos_ine_verificados.add(cod_ine)
             contenido = f"{res['content']}\n{NOTA_SUELO_CARTOGRAFIADO}"
             bloque = (
                 f"--- Resultado {i} ---\n"
@@ -147,7 +294,7 @@ class SiteWiseAnalyzer:
                 f"{contenido}\n"
             )
             salida.append(bloque)
-            self.ultimos_datos_recuperados.append(contenido)
+            self.ultimos_datos_recuperados.append(bloque)
 
         return "\n".join(salida)
 
@@ -172,15 +319,58 @@ class SiteWiseAnalyzer:
 
         return None
 
+    def tool_resolver_municipio(
+        self,
+        nombre: str,
+        provincia: str | None = None,
+    ) -> str:
+        """Obtiene el código INE verificado desde el catálogo municipal."""
+
+        consulta = ResolverMunicipioSchema(
+            nombre=nombre,
+            provincia=provincia,
+        )
+
+        if self.resolver_municipio is None:
+            return "Error: el catálogo municipal no está conectado."
+
+        try:
+            resultado = self.resolver_municipio(
+                consulta.nombre,
+                consulta.provincia,
+            )
+        except Exception:  # noqa: BLE001 - La herramienta informa de fallos del catálogo sin revelar detalles.
+            logger.warning("No se pudo resolver el municipio en el catálogo.")
+            return "Error: no se pudo consultar el catálogo municipal."
+
+        if resultado.get("estado") == "encontrado":
+            codigo = resultado.get("cod_ine")
+            if not isinstance(codigo, str) or not (
+                len(codigo) == 5 and codigo.isascii() and codigo.isdigit() and resultado.get("nombre")
+            ):
+                return "Error: el catálogo no devolvió una identificación municipal válida."
+            self.codigos_ine_verificados.add(codigo)
+        elif resultado.get("estado") in {"ambiguo", "no_encontrado"}:
+            self._alcances.add(AlcanceEvaluacion.ACLARACION)
+
+        evidencia = "Fuente: catálogo municipal de SiteWise\n" + json.dumps(resultado, ensure_ascii=False)
+        self.ultimos_datos_recuperados.append(evidencia)
+        return evidencia
+
     def tool_consultar_municipio_ine(self, cod_ine: str) -> str:
         """Recupera la ficha completa y exacta de un municipio dado su código INE."""
+        if cod_ine not in self.codigos_ine_verificados:
+            return self._rechazar_ine(cod_ine)
+
         ficha = self.retriever.buscar_municipio_por_ine(cod_ine)
         if not ficha:
+            self._alcances.add(AlcanceEvaluacion.NO_VERIFICABLE)
             return f"No se encontró ningún municipio con el código INE '{cod_ine}'."
 
         contenido = f"{ficha['content']}\n{NOTA_SUELO_CARTOGRAFIADO}"
-        self.ultimos_datos_recuperados.append(contenido)
-        return f"--- Ficha Municipal Exacta (INE {cod_ine}) ---\n{contenido}"
+        evidencia = f"--- Ficha Municipal Exacta (INE {cod_ine}) ---\n{contenido}"
+        self.ultimos_datos_recuperados.append(evidencia)
+        return evidencia
 
     def tool_consultar_metodologia(self, query: str) -> str:
         """Consulta la documentación técnica, fuentes y metodologías de SiteWise."""
@@ -198,6 +388,9 @@ class SiteWiseAnalyzer:
 
     def tool_consultar_apetito(self, cod_ine: str, **niveles: int) -> str:
         """Recupera de la API la evaluación determinista de la tolerancia."""
+        if cod_ine not in self.codigos_ine_verificados:
+            return self._rechazar_ine(cod_ine)
+
         consulta = ConsultarApetitoSchema(cod_ine=cod_ine, **niveles)
         base = os.environ.get("API_BASE_URL", "http://127.0.0.1:8001").rstrip("/")
         niveles_validados = consulta.model_dump(exclude={"cod_ine"})
@@ -217,6 +410,9 @@ class SiteWiseAnalyzer:
 
     def tool_consultar_scoring(self, cod_ine: str, actividad: str) -> str:
         """Lee la evaluación del motor y conserva sus motivos y cautelas."""
+        if cod_ine not in self.codigos_ine_verificados:
+            return self._rechazar_ine(cod_ine)
+
         consulta = ConsultarScoringSchema(cod_ine=cod_ine, actividad=actividad)
         ruta = f"/municipios/{consulta.cod_ine}/evaluacion/{consulta.actividad}"
         try:
@@ -226,6 +422,31 @@ class SiteWiseAnalyzer:
                 base = os.environ.get("API_BASE_URL", "http://127.0.0.1:8001").rstrip("/")
                 with urlopen(base + ruta, timeout=8) as respuesta:
                     datos = json.load(respuesta)
+
+            if datos.get("estado") == "sin_scoring_sectorial":
+                resumen = {
+                    "estado": "sin_scoring_sectorial",
+                    "municipio": datos["municipio"]["nombre"],
+                    "cod_ine": consulta.cod_ine,
+                    "actividad": consulta.actividad,
+                    "alcance": "Sin evaluación para esta actividad. Los indicadores describen el municipio.",
+                    "perfil_territorial": _resumir_indicadores(datos["indicadores"], {
+                        "suelo_industrial_cartografiado_ha": "Superficie industrial cartografiada (sin verificar disponibilidad)",
+                        "dist_recta_eje_autovia_km": "Distancia en línea recta al eje de autovía",
+                    }),
+                    "riesgos_ambientales": _resumir_indicadores(datos["indicadores"], INDICADORES_RIESGO),
+                }
+                if (
+                    datos.get("cod_ine") != consulta.cod_ine
+                    or datos.get("actividad") != consulta.actividad
+                    or datos["municipio"].get("cod_ine") != consulta.cod_ine
+                ):
+                    raise ValueError("Identidad municipal o actividad incoherente.")
+                self._fichas_sin_scoring[(consulta.cod_ine, consulta.actividad)] = FichaSinScoring(
+                    resumen["municipio"], consulta.cod_ine, consulta.actividad,
+                    tuple(resumen["perfil_territorial"] + resumen["riesgos_ambientales"]),
+                )
+                return self._registrar_scoring(ruta, resumen)
 
             evaluacion = datos["evaluacion"].copy()
             # La revisión necesita las notas y su explicación, sin repetir el desglose de cada peso.
@@ -239,12 +460,45 @@ class SiteWiseAnalyzer:
                 "evaluacion": evaluacion,
                 "aviso_alcance": datos["aviso_alcance"],
             }
+            if "indicadores" in datos:
+                resumen["riesgos_ambientales"] = _resumir_indicadores(datos["indicadores"], INDICADORES_RIESGO)
+            if (
+                datos["municipio"].get("cod_ine", consulta.cod_ine) != consulta.cod_ine
+                or evaluacion.get("cod_ine", consulta.cod_ine) != consulta.cod_ine
+                or evaluacion.get("actividad", consulta.actividad) != consulta.actividad
+            ):
+                raise ValueError("Identidad municipal o actividad incoherente.")
+            canonica = evaluacion.get("actividad_canonica") or consulta.actividad
+            self._fichas_con_scoring[(consulta.cod_ine, canonica)] = FichaConScoring(
+                resumen["municipio"], consulta.cod_ine, canonica, evaluacion,
+                resumen["aviso_alcance"], tuple(resumen.get("riesgos_ambientales", [])),
+            )
         except (URLError, TimeoutError, ValueError, KeyError, TypeError):
+            self._alcances.add(AlcanceEvaluacion.NO_VERIFICABLE)
             return "No se pudo obtener el scoring de la API. Comprueba el municipio y la actividad."
 
-        fuente = f"Fuente: API SiteWise {ruta}\n{json.dumps(resumen, ensure_ascii=False)}"
+        return self._registrar_scoring(ruta, resumen)
+
+    def _registrar_scoring(self, ruta: str, resumen: dict) -> str:
+        self._alcances.add(
+            AlcanceEvaluacion.SIN_SCORING if resumen.get("estado") == "sin_scoring_sectorial"
+            else AlcanceEvaluacion.SECTORIAL
+        )
+        fuente = (
+            f"Fuente: API SiteWise {ruta}\n"
+            f"{json.dumps(resumen, ensure_ascii=False, separators=(',', ':'))}"
+        )
         self.ultimos_datos_recuperados.append(fuente)
         return fuente
+
+    def _rechazar_ine(self, cod_ine: str) -> str:
+        self._alcances.add(AlcanceEvaluacion.NO_VERIFICABLE)
+        aviso = (
+            f"Error: el código INE {cod_ine} no está verificado y no se consultaron sus datos. "
+            "Usa resolver_municipio_sitewise con el nombre indicado por el usuario."
+        )
+        self.ultimos_datos_recuperados.append(aviso)
+        return aviso
 
     @property
     def available_tools(self):
@@ -254,6 +508,7 @@ class SiteWiseAnalyzer:
             "consultar_metodologia_sitewise": self.tool_consultar_metodologia,
             "consultar_apetito_sitewise": self.tool_consultar_apetito,
             "consultar_scoring_sitewise": self.tool_consultar_scoring,
+            "resolver_municipio_sitewise": self.tool_resolver_municipio,
         }
 
     @property
@@ -275,6 +530,9 @@ class SiteWiseAnalyzer:
         Devuelve una tupla (respuesta_texto, lista_de_datos_recuperados_crudos).
         """
         self.ultimos_datos_recuperados = []
+        self._alcances.clear()
+        self._fichas_sin_scoring.clear()
+        self._fichas_con_scoring.clear()
 
         messages: list[dict[str, Any]] = [{"role": "system", "content": self.SYSTEM_PROMPT}]
         messages.append({
@@ -284,9 +542,9 @@ class SiteWiseAnalyzer:
         historial_valido = [
             mensaje for mensaje in conversation_history or []
             if mensaje.get("role") in {"user", "assistant"} and mensaje.get("content")
-        ]
+        ][-4:]
         for mensaje in historial_valido:
-            limite = 420 if mensaje["role"] == "user" else 260
+            limite = 360 if mensaje["role"] == "user" else 180
             messages.append({
                 "role": mensaje["role"],
                 "content": abreviar(mensaje["content"], limite, conservar_final=True),
@@ -306,9 +564,8 @@ class SiteWiseAnalyzer:
         turn = 0
         opciones = {"reasoning_effort": "low"} if self.model.startswith("openai/gpt-oss-") else {}
         ine_consults = 0
-        llm_call_idx = 0
         reintentos_disponibles = 2
-        espera_disponible = 12
+        espera_disponible = 24
 
         def completar(**parametros: Any) -> Any:
             nonlocal reintentos_disponibles, espera_disponible
@@ -316,8 +573,8 @@ class SiteWiseAnalyzer:
                 try:
                     return self.client.chat.completions.create(**parametros)
                 except RateLimitError as exc:
-                    espera = ErrorModeloAnalista(exc).reintentar_en
-                    if not reintentos_disponibles or espera is None or espera > min(8, espera_disponible):
+                    espera = segundos_reintento(exc)
+                    if not reintentos_disponibles or espera is None or espera > min(20, espera_disponible):
                         raise
                     reintentos_disponibles -= 1
                     espera_disponible -= espera
@@ -325,8 +582,6 @@ class SiteWiseAnalyzer:
                     time.sleep(espera)
 
         while turn < max_turns:
-            llm_call_idx += 1
-
             try:
                 response = completar(
                     model=self.model,
@@ -334,34 +589,25 @@ class SiteWiseAnalyzer:
                     tools=self.tools_schema,
                     tool_choice="auto",
                     temperature=0.1,
-                    max_completion_tokens=700,
+                    max_completion_tokens=LIMITE_SALIDA_ANALISTA,
                     **opciones,
                 )
-            except Exception as e:
-                logger.error("Error de comunicación con el modelo de lenguaje: %s", e)
-                guardar_traza_prompt(
-                    componente="analyzer",
-                    model=self.model,
-                    messages=_mensajes_sin_historial_para_traza(messages, len(historial_valido)),
-                    response={"error": str(e)},
-                    extra={"turn": turn + 1, "call": llm_call_idx},
+                comprobar_generacion(
+                    response, componente="analista", limite=LIMITE_SALIDA_ANALISTA,
+                    admite_herramientas=bool(response.choices and response.choices[0].message.tool_calls),
                 )
+            except Exception as e:
+                logger.warning("Groq analista: fallo de tipo %s; HTTP %s.", type(e).__name__, getattr(e, "status_code", None))
                 raise ErrorModeloAnalista(e) from e
 
             response_message = response.choices[0].message
-            guardar_traza_prompt(
-                componente="analyzer",
-                model=self.model,
-                messages=_mensajes_sin_historial_para_traza(messages, len(historial_valido)),
-                response=response_message,
-                extra={"turn": turn + 1, "call": llm_call_idx},
-            )
             messages.append(response_message)
 
             tool_calls = response_message.tool_calls or []
             if not tool_calls:
                 docs_unicos = list(dict.fromkeys(self.ultimos_datos_recuperados))
-                return response_message.content or "", docs_unicos
+                verificada = self.respuesta_sin_scoring() or self._respuesta_sectorial_verificada()
+                return verificada or self._anadir_cautelas_sectoriales(response_message.content or ""), docs_unicos
 
             solo_ine = all(
                 tc.function.name == "consultar_municipio_ine" for tc in tool_calls
@@ -374,7 +620,9 @@ class SiteWiseAnalyzer:
                 try:
                     raw_args = json.loads(tool_call.function.arguments)
 
-                    if function_name == "buscar_municipios_sitewise":
+                    if function_name == "resolver_municipio_sitewise":
+                        validated_args = ResolverMunicipioSchema(**raw_args).model_dump()
+                    elif function_name == "buscar_municipios_sitewise":
                         validated_args = BuscarMunicipiosSchema(**raw_args).model_dump()
                     elif function_name == "consultar_municipio_ine":
                         validated_args = ConsultarMunicipioPorINESchema(**raw_args).model_dump()
@@ -387,27 +635,22 @@ class SiteWiseAnalyzer:
                     else:
                         validated_args = raw_args
 
-                except (json.JSONDecodeError, ValidationError) as jde:
-                    logger.warning("Argumentos inválidos para '%s': %s", function_name, jde)
-                    tool_output = f"Error: Argumentos devueltos no válidos ({jde})."
+                except (json.JSONDecodeError, ValidationError, TypeError):
+                    tool_output = "Error: argumentos de herramienta no válidos."
                     validated_args = {}
-
-                logger.info(
-                    "Ejecutando herramienta '%s' con argumentos: %s",
-                    function_name,
-                    validated_args,
-                )
 
                 if function_name in self.available_tools and not tool_output.startswith("Error:"):
                     try:
                         tool_to_call = self.available_tools[function_name]
                         tool_output = tool_to_call(**validated_args)
                     except Exception as te:  # noqa: BLE001
-                        logger.error("Error al ejecutar herramienta '%s': %s", function_name, te)
-                        tool_output = f"Error al ejecutar {function_name}: {te}"
+                        logger.error("Herramienta %s: fallo de tipo %s.", function_name, type(te).__name__)
+                        tool_output = f"Error al ejecutar {function_name}."
                 elif not tool_output.startswith("Error:"):
-                    logger.warning("Herramienta solicitada no disponible: '%s'", function_name)
-                    tool_output = f"Error: Herramienta '{function_name}' no disponible."
+                    tool_output = "Error: herramienta no disponible."
+
+                if tool_output.startswith("Error:"):
+                    self._alcances.add(AlcanceEvaluacion.NO_VERIFICABLE)
 
                 messages.append({
                     "tool_call_id": tool_call.id,
@@ -422,6 +665,8 @@ class SiteWiseAnalyzer:
                 turn += 1
 
         docs_unicos = list(dict.fromkeys(self.ultimos_datos_recuperados))
+        if respuesta_verificada := self.respuesta_sin_scoring() or self._respuesta_sectorial_verificada():
+            return respuesta_verificada, docs_unicos
 
         if docs_unicos:
             logger.warning(
@@ -441,27 +686,16 @@ class SiteWiseAnalyzer:
                     model=self.model,
                     messages=_mensajes_para_modelo(messages),
                     temperature=0.1,
-                    max_completion_tokens=700,
+                    max_completion_tokens=LIMITE_SALIDA_ANALISTA,
                     **opciones,
                 )
+                comprobar_generacion(
+                    final_response, componente="analista_cierre", limite=LIMITE_SALIDA_ANALISTA,
+                )
                 final_msg = final_response.choices[0].message
-                guardar_traza_prompt(
-                    componente="analyzer",
-                    model=self.model,
-                    messages=_mensajes_sin_historial_para_traza(messages, len(historial_valido)),
-                    response=final_msg,
-                    extra={"turn": "fallback_no_tools", "call": llm_call_idx + 1},
-                )
-                return final_msg.content or "", docs_unicos
+                return self._anadir_cautelas_sectoriales(final_msg.content or ""), docs_unicos
             except Exception as fe:
-                logger.error("Error en llamada de cierre sin herramientas: %s", fe)
-                guardar_traza_prompt(
-                    componente="analyzer",
-                    model=self.model,
-                    messages=_mensajes_sin_historial_para_traza(messages, len(historial_valido)),
-                    response={"error": str(fe)},
-                    extra={"turn": "fallback_no_tools", "call": llm_call_idx + 1},
-                )
+                logger.warning("Groq analista, redacción final: fallo de tipo %s.", type(fe).__name__)
                 raise ErrorModeloAnalista(fe) from fe
 
         logger.warning("Se alcanzó el límite máximo de %d turnos sin completar la respuesta.", max_turns)
