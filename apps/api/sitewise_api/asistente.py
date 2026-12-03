@@ -65,6 +65,7 @@ class AsistenteWeb:
             from sitewise.agent.supervisor import SiteWiseSupervisor
             from sitewise.rag.retriever import SiteWiseRetriever
         except ImportError as exc:
+            logger.exception("Faltan dependencias del asistente al importar módulos.")
             raise ErrorApi(503, "asistente_no_configurado", "Faltan las dependencias del asistente.") from exc
         if not os.getenv("GROQ_API_KEY", "").strip():
             raise ErrorApi(503, "asistente_no_configurado", "El asistente no tiene configurado Groq.")
