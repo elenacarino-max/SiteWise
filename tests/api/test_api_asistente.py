@@ -257,6 +257,23 @@ def test_sin_scoring_sectorial_se_supervisa_y_reutiliza_en_el_siguiente_turno(
     )
 
 
+def test_asistente_rechaza_supervisor_incompatible_antes_de_llamar_a_groq(cliente, monkeypatch):
+    analizador = pytest.importorskip("sitewise.agent.analyzer")
+    supervisor = pytest.importorskip("sitewise.agent.supervisor")
+    groq = MagicMock()
+    monkeypatch.setattr(analizador, "Groq", groq)
+    monkeypatch.setattr(supervisor, "Groq", groq)
+    monkeypatch.setattr("sitewise_api.asistente.consumir_cuota", lambda: None)
+    monkeypatch.setenv("GROQ_API_KEY", "clave-ficticia")
+    monkeypatch.setenv("GROQ_SUPERVISOR_MODEL", "llama-3.1-8b-instant")
+
+    respuesta = cliente.post("/asistente", json={"pregunta": "Analiza dos actividades."})
+
+    assert respuesta.status_code == 503
+    assert respuesta.json()["error"] == "modelo_supervisor_incompatible"
+    groq.assert_not_called()
+
+
 @pytest.mark.parametrize("defecto", ["omision_cobertura", "umbral", "aptitud", "frase_incompleta"])
 def test_veto_de_publicacion_aunque_el_supervisor_apruebe(cliente, monkeypatch, defecto):
     grafo = pytest.importorskip("sitewise.agent.agent_graph")

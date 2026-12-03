@@ -104,13 +104,18 @@ class AsistenteWeb:
             from sitewise.agent.agent_graph import SiteWiseGraphOrchestrator
             from sitewise.agent.analyzer import INDICADORES_RIESGO, SiteWiseAnalyzer
             from sitewise.agent.schemas import AlcanceEvaluacion
-            from sitewise.agent.supervisor import SiteWiseSupervisor
+            from sitewise.agent.supervisor import ModeloSupervisorIncompatible, SiteWiseSupervisor
             from sitewise.rag.retriever import SiteWiseRetriever
         except ImportError as exc:
             logger.exception("Faltan dependencias del asistente al importar módulos.")
             raise ErrorApi(503, "asistente_no_configurado", "Faltan las dependencias del asistente.") from exc
         if not os.getenv("GROQ_API_KEY", "").strip():
             raise ErrorApi(503, "asistente_no_configurado", "El asistente no tiene configurado Groq.")
+
+        try:
+            supervisor = SiteWiseSupervisor()
+        except ModeloSupervisorIncompatible as exc:
+            raise ErrorApi(503, "modelo_supervisor_incompatible", str(exc)) from exc
 
         if self.retriever is None:
             with self._candado_retriever:
@@ -227,7 +232,6 @@ class AsistenteWeb:
                 if municipio:
                     analista.codigos_ine_verificados.add(municipio.cod_ine)
                     contexto += f"\nMunicipio de pantalla verificado: {municipio.nombre} ({municipio.cod_ine})"
-            supervisor = SiteWiseSupervisor()
             analista.client = analista.client.with_options(timeout=15, max_retries=0)
             supervisor.client = supervisor.client.with_options(timeout=15, max_retries=0)
             resultado = SiteWiseGraphOrchestrator(

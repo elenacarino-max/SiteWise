@@ -26,6 +26,14 @@ from sitewise.agent.schemas import AlcanceEvaluacion, DictamenGroq, JudgeEvaluat
 load_dotenv()
 logger = logging.getLogger(__name__)
 LIMITE_SALIDA_SUPERVISOR = 1024
+MODELO_SUPERVISOR_POR_DEFECTO = "openai/gpt-oss-20b"
+# Modelos con modo estricto según https://console.groq.com/docs/structured-outputs
+MODELOS_SUPERVISOR_ESTRICTOS = frozenset({
+    MODELO_SUPERVISOR_POR_DEFECTO,
+    "openai/gpt-oss-120b",
+    "qwen/qwen3.8-27b",
+    "meta-models/muse-spark-open",
+})
 
 # Se envían solo los tipos primitivos, sin metadatos ni restricciones de Pydantic.
 _dictamen = DictamenGroq.model_json_schema()
@@ -61,18 +69,27 @@ def _fallo(codigo: str, espera: int | None = None) -> JudgeEvaluation:
     )
 
 
+class ModeloSupervisorIncompatible(ValueError):
+    """Configuración que no permite Structured Outputs en modo estricto."""
+
+
 class SiteWiseSupervisor:
     """LLM Judge / Agente Supervisor que audita fidelidad factual, riesgos y adecuación logística."""
 
     SUPERVISOR_PROMPT = SUPERVISOR_SYSTEM_PROMPT
 
     def __init__(self, model_name: str | None = None):
-        self.client = Groq(api_key=os.getenv("GROQ_API_KEY"))
         self.model = (
-            model_name
-            or os.getenv("GROQ_SUPERVISOR_MODEL")
-            or os.getenv("GROQ_MODEL", "llama-3.1-8b-instant")
+            (model_name or "").strip()
+            or os.getenv("GROQ_SUPERVISOR_MODEL", "").strip()
+            or MODELO_SUPERVISOR_POR_DEFECTO
         )
+        if self.model not in MODELOS_SUPERVISOR_ESTRICTOS:
+            raise ModeloSupervisorIncompatible(
+                "GROQ_SUPERVISOR_MODEL debe ser compatible con Structured Outputs estricto. "
+                "Configura un modelo compatible o deja la variable vacía para usar openai/gpt-oss-20b."
+            )
+        self.client = Groq(api_key=os.getenv("GROQ_API_KEY"))
 
     def supervisar(
         self,

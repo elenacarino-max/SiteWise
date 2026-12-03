@@ -10,11 +10,34 @@ from groq import Groq
 from httpx import Client, MockTransport, Response
 
 from sitewise.agent.schemas import AlcanceEvaluacion, JudgeEvaluation
-from sitewise.agent.supervisor import SiteWiseSupervisor
+from sitewise.agent.supervisor import ModeloSupervisorIncompatible, SiteWiseSupervisor
 
 
 class TestSiteWiseSupervisor(unittest.TestCase):
     """Batería de pruebas para el auditor de calidad y veracidad."""
+
+    def test_sin_supervisor_explicito_no_hereda_llama_del_analista(self):
+        with (
+            patch.dict("os.environ", {"GROQ_MODEL": "llama-3.1-8b-instant", "GROQ_SUPERVISOR_MODEL": ""}),
+            patch("sitewise.agent.supervisor.Groq"),
+        ):
+            self.assertEqual(SiteWiseSupervisor().model, "openai/gpt-oss-20b")
+
+    def test_supervisor_incompatible_se_rechaza_antes_de_crear_el_cliente(self):
+        with (
+            patch.dict("os.environ", {"GROQ_SUPERVISOR_MODEL": "llama-3.1-8b-instant"}),
+            patch("sitewise.agent.supervisor.Groq") as groq,
+            self.assertRaises(ModeloSupervisorIncompatible),
+        ):
+            SiteWiseSupervisor()
+        groq.assert_not_called()
+
+    def test_preserva_qwen_configurado(self):
+        with (
+            patch.dict("os.environ", {"GROQ_SUPERVISOR_MODEL": "qwen/qwen3.8-27b"}),
+            patch("sitewise.agent.supervisor.Groq"),
+        ):
+            self.assertEqual(SiteWiseSupervisor().model, "qwen/qwen3.8-27b")
 
     def setUp(self):
         # Inicializamos el supervisor simulando el cliente de Groq

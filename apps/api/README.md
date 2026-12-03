@@ -109,9 +109,11 @@ al flujo de herramientas. Si funciona, aún queda repetir con la consulta origin
 si el fallo depende del contexto o es intermitente.
 La concurrencia del asistente se limita con `SITEWISE_ASISTENTE_CONCURRENCIA` (2 por defecto); al
 superarla devuelve 429 sin bloquear indefinidamente.
-El supervisor usa por defecto en la plantilla `openai/gpt-oss-20b`. Se separó del analista
-`openai/gpt-oss-120b` tras observar saturación de la cuota de tokens por minuto. Ambos modelos
-son configurables en el entorno.
+El supervisor se configura por separado mediante `GROQ_SUPERVISOR_MODEL`. La plantilla propone
+`qwen/qwen3.8-27b`. Si la variable está vacía o ausente, se usa `openai/gpt-oss-20b`. Un modelo
+explícito incompatible devuelve `503 modelo_supervisor_incompatible` antes de llamar a Groq.
+El analista conserva su propia selección en `GROQ_MODEL`. Consulta la
+[lista de modelos compatibles con modo estricto](https://console.groq.com/docs/structured-outputs#supported-models).
 
 Para aplicar a la entrega activa las estimaciones del notebook 08, ejecuta desde la raíz
 `python -m scripts.preparar_agua_app` y reinicia la API. El script genera `valores_app.csv` y
