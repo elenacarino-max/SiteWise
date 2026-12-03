@@ -109,7 +109,9 @@ class AsistenteWeb:
         finally:
             self.candado.release()
 
-    def _responder(self, peticion: PeticionAsistente, servicio: Servicio) -> RespuestaAsistente:
+    def _responder(
+        self, peticion: PeticionAsistente, servicio: Servicio, max_tokens_respuesta: int | None = None,
+    ) -> RespuestaAsistente:
         try:
             sesion = self.conversaciones.abrir(peticion.conversacion_id)
         except (ConversacionNoEncontrada, ValueError) as exc:
@@ -157,6 +159,8 @@ class AsistenteWeb:
             )
             supervisor = SiteWiseSupervisor()
             analista.client = analista.client.with_options(timeout=15, max_retries=0)
+            if max_tokens_respuesta:
+                analista.max_tokens_respuesta = max_tokens_respuesta
             supervisor.client = supervisor.client.with_options(timeout=15, max_retries=0)
             resultado = SiteWiseGraphOrchestrator(
                 analista, supervisor, max_turnos_analista=3, consultas_ine_adicionales=0,
@@ -220,6 +224,7 @@ class AsistenteWeb:
                     apetito=peticion.apetito,
                 ),
                 servicio,
+                max_tokens_respuesta=2000,
             )
         finally:
             self.candado.release()
