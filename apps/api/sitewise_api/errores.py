@@ -7,6 +7,8 @@ El `codigo` es estable (se puede comparar en código); el `mensaje` es para pers
 from __future__ import annotations
 
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 
@@ -28,4 +30,19 @@ def registrar_manejadores(app: FastAPI) -> None:
             status_code=error.estado_http,
             headers=error.cabeceras,
             content={"error": error.codigo, "mensaje": error.mensaje},
+        )
+
+    @app.exception_handler(RequestValidationError)
+    async def _manejar_validacion(_: Request, error: RequestValidationError) -> JSONResponse:
+        # Mismo formato que el resto de errores; se conserva `detail` por compatibilidad.
+        detalle = jsonable_encoder(error.errors())
+        primero = detalle[0] if detalle else {}
+        campo = ".".join(str(p) for p in primero.get("loc", []) if p != "body") or "petición"
+        return JSONResponse(
+            status_code=422,
+            content={
+                "error": "parametro_invalido",
+                "mensaje": f"Parámetro no válido ({campo}): {primero.get('msg', 'valor incorrecto')}.",
+                "detail": detalle,
+            },
         )

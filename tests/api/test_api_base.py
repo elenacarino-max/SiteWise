@@ -71,6 +71,15 @@ def test_codigo_ine_mal_formado_es_422(cliente):
     assert cliente.get("/municipios/abcde").status_code == 422
 
 
+def test_error_422_tiene_el_formato_estandar(cliente):
+    r = cliente.get("/municipios/1001")
+    assert r.status_code == 422
+    cuerpo = r.json()
+    assert cuerpo["error"] == "parametro_invalido"
+    assert "cod_ine" in cuerpo["mensaje"]
+    assert cuerpo["detail"]  # se conserva el detalle de FastAPI
+
+
 def test_ficha_con_trazabilidad(cliente):
     r = cliente.get("/municipios/28001/ficha")
     assert r.status_code == 200

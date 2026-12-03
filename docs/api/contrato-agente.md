@@ -295,11 +295,9 @@ comparar en código); el `mensaje` es para personas:
 | 400 | `comparacion_invalida` | Menos de 2 o más de 3 municipios, códigos mal formados o repetidos | Corrige la petición |
 | 503 | `datos_no_disponibles` | La API no tiene datos (falta la carga o la base está caída) | Dice que el servicio no está disponible; no inventa |
 | 500 | `reglas_invalidas` | El CSV de reglas tiene un error | Dice que hay un fallo del servicio; no inventa |
-| 422 | (sin `error`) | Un parámetro no es válido (código INE que no son 5 dígitos, `limite` fuera de 1–200...) | Es un fallo de la petición; revisar el código |
+| 422 | `parametro_invalido` | Un parámetro no es válido (código INE que no son 5 dígitos, `limite` fuera de 1–200...) | Es un fallo de la petición; revisar el código |
 
-**Atención con el 422:** lo genera el propio FastAPI y su formato es distinto:
-`{"detail": [{"loc": ["path", "cod_ine"], "msg": "...", ...}]}`. No lleva `error` ni `mensaje`.
-El cliente debe tratar cualquier código HTTP ≥ 400 como error, aunque no tenga el campo `error`.
+**Sobre el 422:** lo detecta FastAPI antes de llegar al código de la API, pero se devuelve con el mismo formato que el resto: `{"error": "parametro_invalido", "mensaje": "...", "detail": [...]}`. `detail` conserva el detalle de FastAPI (`loc`, `msg`...) por compatibilidad. El cliente debe tratar cualquier código HTTP ≥ 400 como error.
 
 Ante cualquier error el agente **no rellena el hueco con datos propios**: lo dice y propone qué hacer.
 
