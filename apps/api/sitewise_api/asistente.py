@@ -71,6 +71,27 @@ class RespuestaAsistente(BaseModel):
     aviso: str | None = None
 
 
+class PeticionInformePDF(BaseModel):
+    municipio: Codigo
+    actividad: str = Field(min_length=1, max_length=80, pattern=r"^[a-z0-9_]+$")
+    apetito: ConsultaApetito | None = None
+
+    def consulta(self) -> str:
+        from sitewise.agent.prompts import INFORME_MUNICIPAL_PROMPT_TEMPLATE
+
+        extra_apetito = ""
+        if self.apetito and any(self.apetito.niveles().values()):
+            extra_apetito = (
+                f", así como la compatibilidad de apetito de riesgo (`consultar_apetito_sitewise`) "
+                f"con niveles {self.apetito.niveles()}"
+            )
+        return INFORME_MUNICIPAL_PROMPT_TEMPLATE.format(
+            cod_ine=self.municipio,
+            actividad=self.actividad,
+            extra_apetito=extra_apetito,
+        )
+
+
 class AsistenteWeb:
     def __init__(self):
         self.retriever = None
@@ -179,3 +200,44 @@ class AsistenteWeb:
                 if sin_supervision else None
             ),
         )
+
+    def generar_informe_pdf(self, peticion: PeticionInformePDF, servicio: Servicio) -> tuple[bytes, str]:
+        municipio = servicio.municipio(peticion.municipio)
+        if municipio is None:
+            raise ErrorApi(404, "municipio_no_encontrado", f"No existe el municipio '{peticion.municipio}'.")
+        if not servicio.existe_actividad(peticion.actividad):
+            raise ErrorApi(404, "actividad_no_encontrada", f"No hay reglas para la actividad '{peticion.actividad}'.")
+
+        if not self.candado.acquire(blocking=False):
+            raise ErrorApi(429, "asistente_ocupado", "El asistente está atendiendo otra consulta. Inténtalo de nuevo.")
+        try:
+            consumir_cuota()
+            respuesta = self._responder(
+                PeticionAsistente(
+                    pregunta=peticion.consulta(),
+                    municipio=peticion.municipio,
+                    actividad=peticion.actividad,
+                    apetito=peticion.apetito,
+                ),
+                servicio,
+            )
+        finally:
+            self.candado.release()
+
+        try:
+            from sitewise.common.writter import ErrorExportacionPDF, SiteWiseReportWritter
+        except ImportError as exc:
+            raise ErrorApi(503, "asistente_no_configurado", "Faltan las dependencias del exportador PDF.") from exc
+
+        try:
+            writter = SiteWiseReportWritter()
+            pdf_bytes = writter.generar_pdf_bytes(
+                contenido_informe=respuesta.respuesta,
+                titulo=f"Informe de emplazamiento: {municipio.nombre} ({peticion.municipio})",
+                subtitulo=f"Actividad analizada: {peticion.actividad} | Provincia: {municipio.provincia}",
+            )
+        except ErrorExportacionPDF as exc:
+            raise ErrorApi(500, "error_pdf", str(exc)) from exc
+
+        nombre_fichero = f"informe_{peticion.municipio}_{peticion.actividad}.pdf"
+        return pdf_bytes, nombre_fichero
