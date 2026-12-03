@@ -52,15 +52,25 @@ Al comparar, riesgo y atractivo se muestran por separado: no hay nota única ni 
 Para usar el asistente, instala `.[api,agent]`, configura `GROQ_API_KEY` en el `.env` local y
 genera el [índice RAG](../../src/sitewise/rag/README.md). El cliente envía `pregunta` y puede incluir
 `municipio`, `comparados`, `actividad` y `apetito`. El agente envía la consulta y el contexto
-recuperado a Groq.
+recuperado a Groq. La primera respuesta devuelve `conversacion_id`; los siguientes turnos deben
+reenviarlo. Para iniciar otra conversación se omite el ID.
+
+La memoria conversacional es local al proceso y efímera: conserva por defecto 12 mensajes durante
+2 horas, con un máximo de 200 sesiones. Se configura mediante `SITEWISE_CHAT_MENSAJES`,
+`SITEWISE_CHAT_TTL_SEGUNDOS` y `SITEWISE_CHAT_MAX_SESIONES`. Un reinicio elimina las sesiones.
 
 Los límites del asistente web son globales y configurables con `SITEWISE_ASISTENTE_POR_MINUTO` (15)
 y `SITEWISE_ASISTENTE_POR_DIA` (50 por día UTC). Las consultas reservan cuota incluso
 si el proveedor falla. El registro SQLite se guarda en `SITEWISE_ASISTENTE_DB`. En despliegue,
 monta esa ruta en un volumen persistente. Varios procesos en el mismo servidor pueden usar ese mismo
 archivo. Si se despliega en varios servidores, usa un almacén de cuotas compartido antes de escalar.
-Cada consulta admite hasta dos rondas con el supervisor y hasta ocho llamadas al proveedor, sin
-reintentos automáticos.
+Cada ronda del analista admite hasta tres pasos de herramientas y, si hay evidencia, una llamada
+de redacción final. Con hasta dos rondas de supervisión, una consulta admite hasta diez llamadas
+ordinarias al proveedor. Si Groq devuelve 429 con una espera de hasta 8 segundos, el analista
+puede reintentar la misma llamada. Cada ronda admite hasta dos reintentos y 12 segundos de espera
+acumulada.
+La concurrencia del asistente se limita con `SITEWISE_ASISTENTE_CONCURRENCIA` (2 por defecto); al
+superarla devuelve 429 sin bloquear indefinidamente.
 El supervisor usa por defecto en la plantilla `openai/gpt-oss-20b`. Se separó del analista
 `openai/gpt-oss-120b` tras observar saturación de la cuota de tokens por minuto. Ambos modelos
 son configurables en el entorno.

@@ -128,6 +128,20 @@ class TestSiteWiseGraphOrchestrator(unittest.TestCase):
         self.assertEqual(resultado["fallo_analista"], "error")
         self.mock_supervisor.supervisar.assert_not_called()
 
+    def test_respuesta_conversacional_sin_datos_no_llama_al_supervisor(self):
+        self.mock_analyst.ejecutar.return_value = (
+            "¿Qué provincia prefieres para continuar?", [],
+        )
+        resultado = self.orchestrator.run(
+            "Quiero instalar una fábrica",
+            conversation_history=[{"role": "user", "content": "Busco ubicación"}],
+            screen_context="Sin municipio seleccionado",
+        )
+        self.assertEqual(resultado["agent_response"], "¿Qué provincia prefieres para continuar?")
+        self.assertFalse(resultado["requires_supervision"])
+        self.assertEqual(resultado["revision_count"], 0)
+        self.mock_supervisor.supervisar.assert_not_called()
+
     def test_run_flujo_con_ronda_de_correccion(self):
         """Verifica el ciclo donde se rechaza primero y se aprueba en la segunda ronda."""
         # 1er turno: el analista genera propuesta con falta de riesgos

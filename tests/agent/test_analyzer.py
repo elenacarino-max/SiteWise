@@ -7,11 +7,60 @@ import unittest
 from io import BytesIO
 from unittest.mock import MagicMock, patch
 
-from sitewise.agent.analyzer import SiteWiseAnalyzer
+from groq import RateLimitError
+from httpx import Request, Response
+
+from sitewise.agent.analyzer import (
+    ErrorModeloAnalista,
+    SiteWiseAnalyzer,
+    _mensajes_para_modelo,
+    _mensajes_sin_historial_para_traza,
+)
 
 
 class TestSiteWiseAnalyzer(unittest.TestCase):
     """Batería de pruebas para las herramientas y el loop de ejecución del Analista."""
+
+    def test_acota_evidencia_sin_perder_el_identificador_de_la_herramienta(self):
+        mensajes = [
+            {"role": "user", "content": "Compara ambos municipios."},
+            {"role": "tool", "tool_call_id": "a", "content": "fuente A " + "x" * 8000},
+            {"role": "tool", "tool_call_id": "b", "content": "fuente B con indicador de riesgo"},
+        ]
+        salida = _mensajes_para_modelo(mensajes)
+        self.assertEqual(salida[0], mensajes[0])
+        self.assertEqual(salida[1]["tool_call_id"], "a")
+        self.assertIn("fuente A", salida[1]["content"])
+        self.assertEqual(salida[2], mensajes[2])
+        self.assertLessEqual(sum(len(m["content"]) for m in salida[1:]), 3200)
+        self.assertGreater(len(mensajes[1]["content"]), 8000)
+
+    def test_usa_el_tiempo_de_espera_de_groq(self):
+        respuesta = Response(
+            429, headers={"Retry-After": "13.215"},
+            request=Request("POST", "https://api.groq.com/"),
+        )
+        error = ErrorModeloAnalista(RateLimitError("Cuota", response=respuesta, body=None))
+        self.assertEqual(error.codigo, "limite")
+        self.assertEqual(error.reintentar_en, 14)
+
+    def test_reintenta_solo_la_llamada_cuando_groq_pide_una_espera_breve(self):
+        create = self.mock_client.chat.completions.create
+        mensaje = MagicMock(tool_calls=[], content="Consulta completada.")
+        create.side_effect = [
+            RateLimitError("Cuota", response=Response(
+                429, headers={"Retry-After": "3.9075"},
+                request=Request("POST", "https://api.groq.com/"),
+            ), body=None),
+            MagicMock(choices=[MagicMock(message=mensaje)]),
+        ]
+        with patch("sitewise.agent.analyzer.time.sleep") as dormir:
+            texto, _ = self.analyzer.ejecutar("Consulta de prueba")
+
+        dormir.assert_called_once_with(4)
+        self.assertEqual(create.call_count, 2)
+        self.assertEqual(create.call_args_list[0], create.call_args_list[1])
+        self.assertEqual(texto, "Consulta completada.")
 
     def test_apetito_consulta_api_y_guarda_evidencia(self):
         with patch(
@@ -25,6 +74,20 @@ class TestSiteWiseAnalyzer(unittest.TestCase):
         self.assertIn("natural=2", url)
         self.assertIn("no_evaluable", salida)
         self.assertIn(salida, self.analyzer.ultimos_datos_recuperados)
+
+    def test_traza_omite_el_historial_conversacional(self):
+        mensajes = [
+            {"role": "system", "content": "reglas"},
+            {"role": "system", "content": "pantalla"},
+            {"role": "user", "content": "dato sensible anterior"},
+            {"role": "assistant", "content": "respuesta anterior"},
+            {"role": "user", "content": "pregunta actual"},
+        ]
+        traza = _mensajes_sin_historial_para_traza(mensajes, 2)
+        contenido = " ".join(str(mensaje) for mensaje in traza)
+        self.assertNotIn("dato sensible anterior", contenido)
+        self.assertNotIn("respuesta anterior", contenido)
+        self.assertIn("pregunta actual", contenido)
 
     def test_scoring_consulta_api_y_conserva_la_nota_no_evaluable(self):
         nota = {"nota": None, "estado": "no_evaluable", "confianza": 0.0, "motivo": "Faltan datos."}
@@ -121,6 +184,31 @@ class TestSiteWiseAnalyzer(unittest.TestCase):
         self.assertEqual(respuesta, "Respuesta directa del consultor.")
         self.assertEqual(docs, [])
 
+    def test_ejecutar_incluye_historial_y_contexto_antes_del_mensaje_actual(self):
+        mock_msg = MagicMock()
+        mock_msg.tool_calls = None
+        mock_msg.content = "Palencia mantiene el contexto de la fábrica papelera."
+        self.mock_client.chat.completions.create.return_value = MagicMock(
+            choices=[MagicMock(message=mock_msg)]
+        )
+
+        self.analyzer.ejecutar(
+            "¿Cuál tiene menos riesgo hídrico?",
+            conversation_history=[
+                {"role": "user", "content": "Quiero instalar una fábrica papelera."},
+                {"role": "assistant", "content": "¿Tienes provincias preferidas?"},
+                {"role": "user", "content": "Valladolid y Palencia."},
+                {"role": "assistant", "content": "Las tendré en cuenta."},
+            ],
+            screen_context="Actividad elegida: industria_papelera",
+        )
+
+        mensajes = self.mock_client.chat.completions.create.call_args.kwargs["messages"]
+        self.assertIn("no es evidencia factual", mensajes[1]["content"])
+        mensajes_entrada = [mensaje for mensaje in mensajes if isinstance(mensaje, dict)]
+        self.assertEqual(mensajes_entrada[-1]["content"], "¿Cuál tiene menos riesgo hídrico?")
+        self.assertEqual(mensajes_entrada[-2]["role"], "assistant")
+
     def test_ejecutar_con_llamada_a_herramienta(self):
         """Verifica el flujo completo donde el LLM llama a buscar_municipios y luego responde."""
         mock_tool_call = MagicMock()
@@ -162,6 +250,26 @@ class TestSiteWiseAnalyzer(unittest.TestCase):
         respuesta, docs = self.analyzer.ejecutar("Busca suelo en Bizkaia")
         self.assertEqual(respuesta, "Basado en los datos, recomiendo Ortuella.")
         self.assertEqual(len(docs), 1)
+
+    def test_agotar_tres_pasos_sin_evidencia_da_una_respuesta_util(self):
+        herramienta = MagicMock()
+        herramienta.id = "call_ine"
+        herramienta.function.name = "consultar_municipio_ine"
+        herramienta.function.arguments = '{"cod_ine": "99999"}'
+        mensaje = MagicMock(tool_calls=[herramienta])
+        self.mock_client.chat.completions.create.return_value = MagicMock(
+            choices=[MagicMock(message=mensaje)]
+        )
+        self.mock_retriever.buscar_municipio_por_ine.return_value = None
+
+        respuesta, evidencia = self.analyzer.ejecutar(
+            "¿Cuál de los dos tiene menos riesgo?", max_turns=3, max_ine_consults=0,
+        )
+
+        self.assertEqual(self.mock_client.chat.completions.create.call_count, 3)
+        self.assertEqual(evidencia, [])
+        self.assertIn("No pude verificar", respuesta)
+        self.assertIn("indica sus nombres", respuesta)
 
     def test_ejecutar_con_feedback_supervisor(self):
         """Verifica que el feedback del supervisor se incluya en los mensajes enviados al LLM."""

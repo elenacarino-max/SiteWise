@@ -12,6 +12,7 @@ from dotenv import load_dotenv
 from groq import Groq
 from pydantic import ValidationError
 
+from sitewise.agent.contexto import limitar_fragmentos
 from sitewise.agent.prompts import (
     SUPERVISOR_AUDIT_TEMPLATE,
     SUPERVISOR_SYSTEM_PROMPT,
@@ -48,7 +49,7 @@ class SiteWiseSupervisor:
         """
         docs_unicos = list(dict.fromkeys(doc for doc in context_docs if doc and doc.strip()))
         contexto_unificado = (
-            "\n---\n".join(docs_unicos)
+            "\n---\n".join(limitar_fragmentos(docs_unicos, 4200))
             if docs_unicos
             else "No se aportó contexto del retriever."
         )
@@ -71,7 +72,7 @@ class SiteWiseSupervisor:
                 messages=messages,
                 response_format={"type": "json_object"},
                 temperature=0.0,
-                max_completion_tokens=800,
+                max_completion_tokens=550,
                 **({"reasoning_effort": "low"} if self.model.startswith("openai/gpt-oss-") else {}),
             )
             raw_json = completion.choices[0].message.content or "{}"

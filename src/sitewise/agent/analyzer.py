@@ -5,7 +5,9 @@ y evaluación de riesgos de SiteWise con Groq, RAG y soporte para feedback del s
 
 import json
 import logging
+import math
 import os
+import time
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 from urllib.error import URLError
@@ -16,10 +18,12 @@ from dotenv import load_dotenv
 from groq import Groq, RateLimitError
 from pydantic import ValidationError
 
+from sitewise.agent.contexto import abreviar, limitar_fragmentos
 from sitewise.agent.prompts import (
     ANALYST_FEEDBACK_HISTORY_TEMPLATE,
     ANALYST_FEEDBACK_TEMPLATE,
     ANALYST_SYSTEM_PROMPT,
+    CONVERSATION_CONTEXT_TEMPLATE,
 )
 from sitewise.agent.schemas import (
     AGENT_TOOLS_SCHEMA,
@@ -45,7 +49,41 @@ NOTA_SUELO_CARTOGRAFIADO = (
 class ErrorModeloAnalista(RuntimeError):
     def __init__(self, causa: Exception):
         self.codigo = "limite" if isinstance(causa, RateLimitError) else "error"
+        self.reintentar_en = None
+        if isinstance(causa, RateLimitError):
+            try:
+                segundos = float(causa.response.headers.get("retry-after", ""))
+                if math.isfinite(segundos) and segundos >= 0:
+                    self.reintentar_en = max(1, math.ceil(segundos))
+            except ValueError:
+                pass
         super().__init__("El modelo analista no pudo responder.")
+
+
+def _mensajes_para_modelo(messages: list[Any]) -> list[Any]:
+    indices = [
+        i for i, mensaje in enumerate(messages)
+        if isinstance(mensaje, dict) and mensaje["role"] == "tool"
+    ]
+    fragmentos = limitar_fragmentos([messages[i]["content"] for i in indices], 3200)
+    salida = messages.copy()
+    for indice, fragmento in zip(indices, fragmentos):
+        salida[indice] = {**messages[indice], "content": fragmento or "Evidencia abreviada."}
+    return salida
+
+
+def _mensajes_sin_historial_para_traza(
+    messages: list[Any],
+    cantidad_historial: int,
+) -> list[Any]:
+    """Evita persistir el historial completo al registrar trazas de depuración."""
+    if not cantidad_historial:
+        return messages
+    return [
+        *messages[:2],
+        {"role": "system", "content": f"[{cantidad_historial} mensajes previos omitidos de la traza]"},
+        *messages[2 + cantidad_historial:],
+    ]
 
 
 class SiteWiseAnalyzer:
@@ -227,6 +265,8 @@ class SiteWiseAnalyzer:
         user_prompt: str,
         feedback_supervisor: str | None = None,
         feedback_history: list[str] | None = None,
+        conversation_history: list[dict[str, str]] | None = None,
+        screen_context: str = "Sin contexto de pantalla seleccionado.",
         max_turns: int = 5,
         max_ine_consults: int = 2,
     ) -> tuple[str, list[str]]:
@@ -236,10 +276,22 @@ class SiteWiseAnalyzer:
         """
         self.ultimos_datos_recuperados = []
 
-        messages: list[dict[str, Any]] = [
-            {"role": "system", "content": self.SYSTEM_PROMPT},
-            {"role": "user", "content": user_prompt},
+        messages: list[dict[str, Any]] = [{"role": "system", "content": self.SYSTEM_PROMPT}]
+        messages.append({
+            "role": "system",
+            "content": CONVERSATION_CONTEXT_TEMPLATE.format(screen_context=screen_context),
+        })
+        historial_valido = [
+            mensaje for mensaje in conversation_history or []
+            if mensaje.get("role") in {"user", "assistant"} and mensaje.get("content")
         ]
+        for mensaje in historial_valido:
+            limite = 420 if mensaje["role"] == "user" else 260
+            messages.append({
+                "role": mensaje["role"],
+                "content": abreviar(mensaje["content"], limite, conservar_final=True),
+            })
+        messages.append({"role": "user", "content": user_prompt})
 
         bloque_feedback = self._formatear_historial_feedback(
             feedback_history=feedback_history,
@@ -248,25 +300,41 @@ class SiteWiseAnalyzer:
         if bloque_feedback:
             messages.append({
                 "role": "user",
-                "content": bloque_feedback,
+                "content": abreviar(bloque_feedback, 1100, conservar_final=True),
             })
 
         turn = 0
         opciones = {"reasoning_effort": "low"} if self.model.startswith("openai/gpt-oss-") else {}
         ine_consults = 0
         llm_call_idx = 0
+        reintentos_disponibles = 2
+        espera_disponible = 12
+
+        def completar(**parametros: Any) -> Any:
+            nonlocal reintentos_disponibles, espera_disponible
+            while True:
+                try:
+                    return self.client.chat.completions.create(**parametros)
+                except RateLimitError as exc:
+                    espera = ErrorModeloAnalista(exc).reintentar_en
+                    if not reintentos_disponibles or espera is None or espera > min(8, espera_disponible):
+                        raise
+                    reintentos_disponibles -= 1
+                    espera_disponible -= espera
+                    logger.info("Cuota transitoria de Groq. Reintento en %d segundos.", espera)
+                    time.sleep(espera)
 
         while turn < max_turns:
             llm_call_idx += 1
 
             try:
-                response = self.client.chat.completions.create(
+                response = completar(
                     model=self.model,
-                    messages=messages,
+                    messages=_mensajes_para_modelo(messages),
                     tools=self.tools_schema,
                     tool_choice="auto",
                     temperature=0.1,
-                    max_completion_tokens=1000,
+                    max_completion_tokens=700,
                     **opciones,
                 )
             except Exception as e:
@@ -274,7 +342,7 @@ class SiteWiseAnalyzer:
                 guardar_traza_prompt(
                     componente="analyzer",
                     model=self.model,
-                    messages=messages,
+                    messages=_mensajes_sin_historial_para_traza(messages, len(historial_valido)),
                     response={"error": str(e)},
                     extra={"turn": turn + 1, "call": llm_call_idx},
                 )
@@ -284,7 +352,7 @@ class SiteWiseAnalyzer:
             guardar_traza_prompt(
                 componente="analyzer",
                 model=self.model,
-                messages=messages,
+                messages=_mensajes_sin_historial_para_traza(messages, len(historial_valido)),
                 response=response_message,
                 extra={"turn": turn + 1, "call": llm_call_idx},
             )
@@ -369,18 +437,18 @@ class SiteWiseAnalyzer:
                 ),
             })
             try:
-                final_response = self.client.chat.completions.create(
+                final_response = completar(
                     model=self.model,
-                    messages=messages,
+                    messages=_mensajes_para_modelo(messages),
                     temperature=0.1,
-                    max_completion_tokens=1000,
+                    max_completion_tokens=700,
                     **opciones,
                 )
                 final_msg = final_response.choices[0].message
                 guardar_traza_prompt(
                     componente="analyzer",
                     model=self.model,
-                    messages=messages,
+                    messages=_mensajes_sin_historial_para_traza(messages, len(historial_valido)),
                     response=final_msg,
                     extra={"turn": "fallback_no_tools", "call": llm_call_idx + 1},
                 )
@@ -390,7 +458,7 @@ class SiteWiseAnalyzer:
                 guardar_traza_prompt(
                     componente="analyzer",
                     model=self.model,
-                    messages=messages,
+                    messages=_mensajes_sin_historial_para_traza(messages, len(historial_valido)),
                     response={"error": str(fe)},
                     extra={"turn": "fallback_no_tools", "call": llm_call_idx + 1},
                 )
@@ -398,7 +466,10 @@ class SiteWiseAnalyzer:
 
         logger.warning("Se alcanzó el límite máximo de %d turnos sin completar la respuesta.", max_turns)
         return (
-            "Se alcanzó el límite máximo de turnos sin completar la respuesta.",
+            (
+                "No pude verificar los datos necesarios para responder. "
+                "Si estás comparando municipios, indica sus nombres y el indicador que quieres comparar."
+            ),
             docs_unicos,
         )
 
