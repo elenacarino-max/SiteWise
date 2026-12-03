@@ -78,6 +78,30 @@ class SiteWiseReportWritter:
         seguro = re.sub(r"`(.+?)`", r"<font name='Courier'>\1</font>", seguro)
         return seguro
 
+    @staticmethod
+    def _cabecera_marca():
+        """Logotipo SiteWise dibujado en vectorial (icono de capas + nombre), sin archivos de imagen."""
+        from reportlab.graphics.shapes import Drawing, PolyLine, String
+
+        azul = colors.HexColor("#2563A8")
+        oscuro = colors.HexColor("#102A43")
+        escala = 18 / 24
+
+        def punto(x: float, y: float) -> tuple[float, float]:
+            return x * escala, 3 + (24 - y) * escala
+
+        dibujo = Drawing(110, 24)
+        for puntos in (
+            [(12, 2), (2, 7), (12, 12), (22, 7), (12, 2)],
+            [(2, 17), (12, 22), (22, 17)],
+            [(2, 12), (12, 17), (22, 12)],
+        ):
+            plano = [c for pt in puntos for c in punto(*pt)]
+            dibujo.add(PolyLine(plano, strokeColor=azul, strokeWidth=1.4, strokeLineCap=1, strokeLineJoin=1))
+        dibujo.add(String(24, 6, "SiteWise", fontName="Helvetica-Bold", fontSize=15, fillColor=oscuro))
+        dibujo.hAlign = "LEFT"
+        return dibujo
+
     def _construir_historia(
         self,
         contenido_informe: str,
@@ -135,7 +159,11 @@ class SiteWiseReportWritter:
             spaceAfter=3,
         )
 
-        story: list = [Paragraph(self._formatear_inline(titulo or self.titulo_defecto), estilo_titulo)]
+        story: list = [
+            self._cabecera_marca(),
+            Spacer(1, 6),
+            Paragraph(self._formatear_inline(titulo or self.titulo_defecto), estilo_titulo),
+        ]
         if subtitulo:
             story.append(Paragraph(self._formatear_inline(subtitulo), estilo_subtitulo))
         else:
