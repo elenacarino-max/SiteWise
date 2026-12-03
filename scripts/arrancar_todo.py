@@ -106,6 +106,7 @@ def _levantar_y_cargar_bd(env: dict[str, str], omitir_carga: bool) -> None:
     subprocess.run(["docker", "compose", "up", "-d", "db"], cwd=REPO_ROOT, env=env, check=True)
 
     import psycopg
+
     from sitewise.db.esquema import con_tiempo_limite, url_desde_entorno
 
     os.environ.update(env)
