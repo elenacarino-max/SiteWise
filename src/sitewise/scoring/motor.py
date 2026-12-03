@@ -11,12 +11,18 @@ y explico el motivo, para que la API y el agente puedan contarlo.
 
 from __future__ import annotations
 
-from sitewise.scoring.calidad import es_aproximado, motivo_no_utilizable
+from sitewise.scoring.calidad import (
+    es_aproximado,
+    es_nulo,
+    es_proxy_provincial,
+    motivo_no_utilizable,
+)
 from sitewise.scoring.modelos import (
     OPERADORES,
     Componente,
     EstadoMinimo,
     Evaluacion,
+    IndicadorCritico,
     Nota,
     Observacion,
     Regla,
@@ -95,17 +101,44 @@ class MotorPuntuacion:
                 partes.append(f"No evaluables: {', '.join(pendientes)}.")
             motivo_minimos = " ".join(partes)
 
+        cobertura_minima = max(self.min_confianza, self.reglas.cobertura_minima(actividad))
         return Evaluacion(
             cod_ine=cod_ine,
             actividad=actividad,
-            riesgo=self._calcular_nota("riesgo", reglas, observaciones),
-            atractivo=self._calcular_nota("atractivo", reglas, observaciones),
+            riesgo=self._calcular_nota("riesgo", reglas, observaciones, cobertura_minima),
+            atractivo=self._calcular_nota("atractivo", reglas, observaciones, cobertura_minima),
             cumple_minimos=estado_minimos,
             motivo_minimos=motivo_minimos,
             minimos=minimos,
             reglas_provisionales=not all(r.aprobada for r in reglas),
             version_reglas=self.reglas.version,
+            tipo_aprobacion=self.reglas.tipo_aprobacion(actividad),
+            actividad_canonica=reglas[0].actividad if reglas[0].actividad != actividad else None,
+            indicadores_criticos=self._evaluar_criticos(reglas, observaciones),
+            verificaciones_pendientes=next((r.verificaciones_pendientes for r in reglas if r.verificaciones_pendientes), ""),
         )
+
+    @staticmethod
+    def _evaluar_criticos(reglas: list[Regla], obs: dict[str, Observacion]) -> list[IndicadorCritico]:
+        """Interpreta evidencia crítica independientemente de las dos notas y de los mínimos."""
+        resultados = []
+        for regla in reglas:
+            if not regla.etiqueta_critica:
+                continue
+            dato = obs.get(regla.id_indicador, Observacion(None))
+            motivo = motivo_no_utilizable(dato.valor, dato.estado, dato.nivel_origen)
+            if motivo:
+                estado = "no_evaluable"
+            elif es_aproximado(dato.estado, dato.nivel_origen):
+                estado = "aproximado"
+                motivo = ("Proxy provincial: falta evidencia local." if es_proxy_provincial(dato.nivel_origen)
+                          else "Dato aproximado: requiere verificación local.")
+            else:
+                estado = "utilizable"
+            resultados.append(IndicadorCritico(
+                id_indicador=regla.id_indicador, nombre=regla.etiqueta_critica, estado=estado, motivo=motivo or "",
+            ))
+        return resultados
 
     # ------------------------------------------------------------------ mínimos
 
@@ -149,7 +182,7 @@ class MotorPuntuacion:
             if motivo:
                 resultados.append(ResultadoMinimo(
                     **base, estado=EstadoMinimo.NO_EVALUABLE,
-                    valor=o.valor if o else None, motivo=motivo,
+                    valor=o.valor if o and not es_nulo(o.valor) else None, motivo=motivo,
                 ))
                 continue
 
@@ -172,7 +205,7 @@ class MotorPuntuacion:
     # -------------------------------------------------------------------- notas
 
     def _calcular_nota(
-        self, dimension: str, reglas: list[Regla], obs: dict[str, Observacion]
+        self, dimension: str, reglas: list[Regla], obs: dict[str, Observacion], cobertura_minima: float
     ) -> Nota:
         """Media ponderada de percentiles. `dimension` es 'riesgo' o 'atractivo'."""
         de_la_dimension = [r for r in reglas if r.uso == dimension]
@@ -207,7 +240,7 @@ class MotorPuntuacion:
                 id_indicador=regla.id_indicador,
                 peso=regla.peso,
                 sentido=regla.sentido,
-                valor=o.valor if o else None,
+                valor=o.valor if o and not es_nulo(o.valor) else None,
                 estado_dato=o.estado if o else None,
                 percentil=percentil,
                 usado=not motivo,  # motivo vacío o None = el dato se puede usar
@@ -227,7 +260,7 @@ class MotorPuntuacion:
         confianza = peso_con_dato / peso_total  # 1.0 = tengo todos los datos
 
         # Solo digo "no_evaluable" si no hay NINGÚN dato (o si el equipo exige un mínimo).
-        if peso_con_dato == 0 or confianza < self.min_confianza:
+        if peso_con_dato == 0 or confianza < cobertura_minima:
             return Nota(
                 dimension=dimension,
                 estado="no_evaluable",
@@ -236,7 +269,7 @@ class MotorPuntuacion:
                     "no hay ningún dato utilizable"
                     if peso_con_dato == 0
                     else f"solo hay dato para el {confianza:.0%} del peso "
-                    f"(mínimo exigido: {self.min_confianza:.0%})"
+                    f"(mínimo exigido: {cobertura_minima:.0%})"
                 ),
                 componentes=componentes,
             )
@@ -245,7 +278,7 @@ class MotorPuntuacion:
         # y lo digo en el motivo, para que nadie la lea como una nota completa.
         avisos = []
         if confianza < 1:
-            avisos.append(f"nota provisional: solo hay dato para el {confianza:.0%} del peso.")
+            avisos.append(f"nota parcial, provisional por cobertura: solo hay dato para el {confianza:.0%} del peso.")
         if sin_usar:
             avisos.append(f"{sin_usar} regla(s) sin peso o sentido no se han usado.")
         return Nota(

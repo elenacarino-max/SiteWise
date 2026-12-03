@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import operator
 from enum import StrEnum
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 
 from pydantic import BaseModel
 
@@ -23,6 +23,7 @@ OPERADORES = {
 }
 USOS = ("riesgo", "atractivo", "contexto")
 SENTIDOS = ("directa", "inversa")
+TipoAprobacion = Literal["firmadas_piloto", "aprobadas_internamente", "pendientes"]
 
 
 class EstadoMinimo(StrEnum):
@@ -62,6 +63,9 @@ class Regla(BaseModel, frozen=True):
     justificacion: str = ""
     aprobado_por: str = ""
     fecha_aprobacion: str = ""
+    tipo_aprobacion: TipoAprobacion | None = None
+    etiqueta_critica: str = ""
+    verificaciones_pendientes: str = ""
 
     @property
     def aprobada(self) -> bool:
@@ -128,6 +132,13 @@ class Nota(BaseModel):
     componentes: list[Componente] = []
 
 
+class IndicadorCritico(BaseModel):
+    id_indicador: str
+    nombre: str
+    estado: Literal["utilizable", "aproximado", "no_evaluable"]
+    motivo: str = ""
+
+
 class Evaluacion(BaseModel):
     """Todo el resultado de evaluar un municipio para una actividad."""
 
@@ -140,3 +151,11 @@ class Evaluacion(BaseModel):
     minimos: list[ResultadoMinimo] = []
     reglas_provisionales: bool = False
     version_reglas: str = ""
+    tipo_aprobacion: TipoAprobacion | None = None
+    actividad_canonica: str | None = None
+    indicadores_criticos: list[IndicadorCritico] = []
+    verificaciones_pendientes: str = ""
+
+    @property
+    def criticos_sin_datos(self) -> list[str]:
+        return [dato.nombre for dato in self.indicadores_criticos if dato.estado == "no_evaluable"]

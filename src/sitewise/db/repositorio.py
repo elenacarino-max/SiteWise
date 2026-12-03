@@ -154,7 +154,8 @@ class RepositorioCSV:
         self.indicadores = indicadores.set_index("id_indicador", drop=False)
 
         valores["cod_ine"] = valores["cod_ine"].str.zfill(5)
-        valores["valor"] = pd.to_numeric(valores["valor"], errors="coerce")  # texto raro -> NaN
+        numericos = pd.to_numeric(valores["valor"], errors="coerce")
+        valores["valor"] = numericos.where(np.isfinite(numericos))
         if "estimado_app" in valores.columns:
             # Las 722 estimaciones de agua (media de los 5 vecinos con dato) conservan su estado de origen
             # ("sin_masa_catalogada"), que es un estado sin valor. Pero ahora SÍ tienen valor y son
