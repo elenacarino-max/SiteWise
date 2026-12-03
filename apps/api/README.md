@@ -66,9 +66,47 @@ monta esa ruta en un volumen persistente. Varios procesos en el mismo servidor p
 archivo. Si se despliega en varios servidores, usa un almacén de cuotas compartido antes de escalar.
 Cada ronda del analista admite hasta tres pasos de herramientas y, si hay evidencia, una llamada
 de redacción final. Con hasta dos rondas de supervisión, una consulta admite hasta diez llamadas
-ordinarias al proveedor. Si Groq devuelve 429 con una espera de hasta 8 segundos, el analista
-puede reintentar la misma llamada. Cada ronda admite hasta dos reintentos y 12 segundos de espera
-acumulada.
+ordinarias al proveedor. Si Groq devuelve 429 con una espera de hasta 20 segundos, el analista
+puede reintentar la misma llamada. Cada ronda admite hasta dos reintentos y 24 segundos de espera
+acumulada. Cuando la revisión llega al límite, la API devuelve 429 con `Retry-After` si Groq
+proporcionó ese valor. Los datos no aprobados no se muestran.
+
+El analista recibe como máximo cuatro mensajes anteriores. Las resoluciones inequívocas de municipio
+y las consultas de scoring se reutilizan por conversación durante cinco minutos. La ausencia de
+reglas sectoriales se comunica como un resultado de cobertura e incluye indicadores municipales
+verificados cuando están disponibles.
+
+### Diagnóstico de Structured Outputs
+
+Se comprobó el cuerpo serializado por el SDK del contenedor con un transporte simulado. El
+supervisor enviaba `openai/gpt-oss-20b`, `type=json_schema`, `strict=true`, seis campos
+obligatorios, temperatura 0, razonamiento bajo, 1.024 tokens de salida y sin streaming ni herramientas.
+En esa versión se observaron HTTP 400 `json_validate_failed`. El esquema actual envía solo tipos
+primitivos, campos requeridos y `additionalProperties=false`. La puntuación 1–5 se comprueba en
+la aplicación. El registro del fallo incluye el código y el estado, sin contenido de la generación.
+
+Si el 400 persiste, ejecutar una vez desde la raíz con el entorno local ya configurado. La prueba
+hace **una llamada real a Groq** con datos sintéticos, sin invocar herramientas ni leer bases de datos.
+
+```powershell
+@'
+from sitewise.agent.supervisor import SiteWiseSupervisor
+
+supervisor = SiteWiseSupervisor(model_name="openai/gpt-oss-20b")
+supervisor.client = supervisor.client.with_options(timeout=15, max_retries=0)
+resultado = supervisor.supervisar(
+    "¿Hay evaluación sectorial para una papelera?",
+    "El municipio ficticio no tiene evaluación sectorial para esta actividad.",
+    ['{"municipio":"Municipio ficticio","estado":"sin_scoring_sectorial"}'],
+)
+print({"modelo": supervisor.model, "aprobada": resultado.aprobado,
+       "fallo_tecnico": resultado.fallo_tecnico, "codigo": resultado.codigo_fallo})
+'@ | .\.venv\Scripts\python.exe -
+```
+
+Si falla con `json_validate_failed`, queda aislado el contrato de generación del proveedor frente
+al flujo de herramientas. Si funciona, aún queda repetir con la consulta original para evaluar
+si el fallo depende del contexto o es intermitente.
 La concurrencia del asistente se limita con `SITEWISE_ASISTENTE_CONCURRENCIA` (2 por defecto); al
 superarla devuelve 429 sin bloquear indefinidamente.
 El supervisor usa por defecto en la plantilla `openai/gpt-oss-20b`. Se separó del analista

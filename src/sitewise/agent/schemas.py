@@ -8,9 +8,10 @@ Incluye:
 4. Catálogo estructurado de especificaciones de herramientas para Function Calling.
 """
 
+from enum import StrEnum
 from typing import Any, TypedDict
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 # ==============================================================================
 # 1. ESQUEMAS DE ENTRADA PARA LAS HERRAMIENTAS (TOOLS)
@@ -69,6 +70,23 @@ class ConsultarMunicipioPorINESchema(BaseModel):
     )
 
 
+class ResolverMunicipioSchema(BaseModel):
+    """Identifica un municipio por su nombre usando el catálogo de SiteWise."""
+
+    nombre: str = Field(
+        ...,
+        min_length=2,
+        max_length=150,
+        description="Nombre del municipio indicado por el usuario.",
+    )
+
+    provincia: str | None = Field(
+        default=None,
+        max_length=150,
+        description="Provincia para distinguir municipios con nombres iguales.",
+    )
+
+
 class ConsultarMetodologiaSchema(BaseModel):
     """Parámetros para consultar manuales y gobernanza de SiteWise."""
 
@@ -104,8 +122,10 @@ class ConsultarScoringSchema(ConsultarMunicipioPorINESchema):
 # ==============================================================================
 
 
-class JudgeEvaluation(BaseModel):
-    """Dictamen de auditoría y evaluación estructurada devuelto por el LLM Judge."""
+class DictamenGroq(BaseModel):
+    """Campos que debe devolver el supervisor en su salida estructurada."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
 
     aprobado: bool = Field(
         ...,
@@ -133,12 +153,28 @@ class JudgeEvaluation(BaseModel):
         ...,
         description="Explicación detallada de los puntos fuertes y de las correcciones necesarias que el agente debe corregir si aprobado es False.",
     )
+
+
+class JudgeEvaluation(DictamenGroq):
+    """Dictamen interno, con el estado técnico determinado por la aplicación."""
+
     fallo_tecnico: bool = False
+    codigo_fallo: str | None = None
+    reintentar_en: int | None = None
 
 
 # ==============================================================================
 # 3. ESQUEMA DEL ESTADO DEL GRAFO (LANGGRAPH STATE)
 # ==============================================================================
+
+
+class AlcanceEvaluacion(StrEnum):
+    SECTORIAL = "evaluacion_sectorial"
+    SIN_SCORING = "municipal_sin_scoring"
+    MIXTO = "cobertura_mixta"
+    ACLARACION = "aclaracion"
+    NO_VERIFICABLE = "no_verificable"
+    GENERAL = "general"
 
 
 class SiteWiseGraphState(TypedDict):
@@ -156,6 +192,7 @@ class SiteWiseGraphState(TypedDict):
     fallo_analista: str | None
     reintentar_en: int | None
     requires_supervision: bool
+    alcance: AlcanceEvaluacion
     final_output: str
 
 
@@ -173,6 +210,20 @@ AGENT_TOOLS_SCHEMA: list[dict[str, Any]] = [
                 "y una actividad, junto con su cobertura, mínimos y estado de las reglas."
             ),
             "parameters": ConsultarScoringSchema.model_json_schema(),
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "resolver_municipio_sitewise",
+            "description": (
+                "Busca un municipio por su nombre en el catálogo oficial "
+                "de SiteWise y devuelve su código INE verificado. "
+                "Debe utilizarse antes de consultar scoring, apetito o "
+                "fichas municipales cuando el usuario proporciona un nombre "
+                "en lugar de un código INE verificado."
+            ),
+            "parameters": ResolverMunicipioSchema.model_json_schema(),
         },
     },
     {

@@ -4,24 +4,61 @@ Evalúa de forma independiente las respuestas del Agente Analista contrastándol
 con los datos reales recuperados del RAG.
 """
 
-import json
 import logging
 import os
 
 from dotenv import load_dotenv
-from groq import Groq
+from groq import APIStatusError, Groq, RateLimitError
 from pydantic import ValidationError
 
 from sitewise.agent.contexto import limitar_fragmentos
+from sitewise.agent.groq_errores import (
+    GeneracionIncompleta,
+    comprobar_generacion,
+    segundos_reintento,
+)
 from sitewise.agent.prompts import (
     SUPERVISOR_AUDIT_TEMPLATE,
     SUPERVISOR_SYSTEM_PROMPT,
 )
-from sitewise.agent.schemas import JudgeEvaluation
-from sitewise.common.prompt_tracer import guardar_traza_prompt
+from sitewise.agent.schemas import AlcanceEvaluacion, DictamenGroq, JudgeEvaluation
 
 load_dotenv()
 logger = logging.getLogger(__name__)
+LIMITE_SALIDA_SUPERVISOR = 1024
+
+# Se envían solo los tipos primitivos, sin metadatos ni restricciones de Pydantic.
+_dictamen = DictamenGroq.model_json_schema()
+FORMATO_DICTAMEN = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "dictamen_sitewise",
+        "strict": True,
+        "schema": {
+            "type": "object",
+            "properties": {
+                campo: {"type": propiedades["type"]}
+                for campo, propiedades in _dictamen["properties"].items()
+            },
+            "required": _dictamen["required"],
+            "additionalProperties": False,
+        },
+    },
+}
+
+
+def _fallo(codigo: str, espera: int | None = None) -> JudgeEvaluation:
+    return JudgeEvaluation(
+        aprobado=False,
+        puntuacion_calidad=1,
+        datos_contrastados=False,
+        analisis_riesgos_adecuado=False,
+        analisis_logistica_adecuado=False,
+        feedback_mejora="No verificado: el supervisor no pudo completar la revisión.",
+        fallo_tecnico=True,
+        codigo_fallo=codigo,
+        reintentar_en=espera,
+    )
 
 
 class SiteWiseSupervisor:
@@ -42,6 +79,8 @@ class SiteWiseSupervisor:
         user_query: str,
         agent_response: str,
         context_docs: list[str],
+        *,
+        alcance: AlcanceEvaluacion = AlcanceEvaluacion.GENERAL,
     ) -> JudgeEvaluation:
         """
         Audita la respuesta del agente frente al contexto real devuelto por el RAG.
@@ -55,6 +94,7 @@ class SiteWiseSupervisor:
         )
 
         user_content = SUPERVISOR_AUDIT_TEMPLATE.format(
+            alcance=alcance.value,
             user_query=user_query,
             contexto_unificado=contexto_unificado,
             agent_response=agent_response,
@@ -65,67 +105,60 @@ class SiteWiseSupervisor:
             {"role": "user", "content": user_content},
         ]
 
-
         try:
             completion = self.client.chat.completions.create(
                 model=self.model,
                 messages=messages,
-                response_format={"type": "json_object"},
+                response_format=FORMATO_DICTAMEN,
                 temperature=0.0,
-                max_completion_tokens=550,
+                max_completion_tokens=LIMITE_SALIDA_SUPERVISOR,
                 **({"reasoning_effort": "low"} if self.model.startswith("openai/gpt-oss-") else {}),
             )
-            raw_json = completion.choices[0].message.content or "{}"
-            parsed = json.loads(raw_json)
-            veredicto = JudgeEvaluation(**parsed)
-            guardar_traza_prompt(
-                componente="supervisor",
-                model=self.model,
-                messages=messages,
-                response={
-                    "raw_json": raw_json,
-                    "parsed_evaluation": veredicto.model_dump(),
-                },
-                extra={"user_query": user_query},
+            comprobar_generacion(completion, componente="supervisor", limite=LIMITE_SALIDA_SUPERVISOR)
+            raw_json = completion.choices[0].message.content or ""
+            dictamen = DictamenGroq.model_validate_json(raw_json)
+            veredicto = JudgeEvaluation(**dictamen.model_dump())
+            motivo = "aprobado"
+            veto = False
+            exigir_riesgos = alcance in {
+                AlcanceEvaluacion.SECTORIAL, AlcanceEvaluacion.MIXTO, AlcanceEvaluacion.GENERAL,
+            }
+            if not dictamen.datos_contrastados:
+                motivo = "fidelidad_no_confirmada"
+            elif exigir_riesgos and not dictamen.analisis_riesgos_adecuado:
+                motivo = "riesgos_sectoriales_insuficientes"
+            elif not dictamen.aprobado:
+                motivo = "rechazo_del_juez"
+            if motivo in {"fidelidad_no_confirmada", "riesgos_sectoriales_insuficientes"}:
+                veto = dictamen.aprobado
+                veredicto.aprobado = False
+            logger.log(
+                logging.INFO if veredicto.aprobado else logging.WARNING,
+                "Auditoría SiteWise: alcance=%s juez=%s fidelidad=%s riesgos=%s logística=%s veto=%s final=%s motivo=%s",
+                alcance.value, dictamen.aprobado, dictamen.datos_contrastados,
+                dictamen.analisis_riesgos_adecuado, dictamen.analisis_logistica_adecuado,
+                veto, veredicto.aprobado, motivo,
             )
             return veredicto
-
-        except (json.JSONDecodeError, ValidationError) as ve:
-            logger.warning("Error parseando veredicto del juez (%s). Dictamen: NO VERIFICADO.", ve)
-            guardar_traza_prompt(
-                componente="supervisor",
-                model=self.model,
-                messages=messages,
-                response={"error": str(ve)},
-                extra={"user_query": user_query},
-            )
-            return JudgeEvaluation(
-                aprobado=False,
-                puntuacion_calidad=1,
-                datos_contrastados=False,
-                analisis_riesgos_adecuado=False,
-                analisis_logistica_adecuado=False,
-                feedback_mejora=f"No verificado: Error al validar o decodificar el veredicto del juez ({ve}). La recomendación debe ser auditada nuevamente.",
-                fallo_tecnico=True,
-            )
-        except Exception as e:  # noqa: BLE001
-            logger.error("Error en llamada a Groq desde el supervisor: %s", e)
-            guardar_traza_prompt(
-                componente="supervisor",
-                model=self.model,
-                messages=messages,
-                response={"error": str(e)},
-                extra={"user_query": user_query},
-            )
-            return JudgeEvaluation(
-                aprobado=False,
-                puntuacion_calidad=1,
-                datos_contrastados=False,
-                analisis_riesgos_adecuado=False,
-                analisis_logistica_adecuado=False,
-                feedback_mejora="No verificado: El modelo supervisor no pudo completar la revisión.",
-                fallo_tecnico=True,
-            )
+        except GeneracionIncompleta:
+            return _fallo("generacion_incompleta")
+        except RateLimitError as error:
+            espera = segundos_reintento(error)
+            logger.warning("Groq supervisor: alcance=%s HTTP 429; espera=%s.", alcance.value, espera)
+            return _fallo("limite_groq", espera)
+        except APIStatusError as error:
+            cuerpo = error.body if isinstance(error.body, dict) else {}
+            detalle = cuerpo.get("error", cuerpo)
+            json_invalido = isinstance(detalle, dict) and detalle.get("code") == "json_validate_failed"
+            codigo = "json_validate_failed" if json_invalido else "error_groq"
+            logger.warning("Groq supervisor: alcance=%s HTTP %s; motivo=%s.", alcance.value, error.status_code, codigo)
+            return _fallo(codigo)
+        except ValidationError:
+            logger.warning("Groq supervisor: alcance=%s; motivo=dictamen_invalido.", alcance.value)
+            return _fallo("dictamen_invalido")
+        except Exception as error:  # noqa: BLE001 - La revisión falla de forma cerrada.
+            logger.error("Groq supervisor: alcance=%s; fallo técnico de tipo %s.", alcance.value, type(error).__name__)
+            return _fallo("error_groq")
 
 
 if __name__ == "__main__":
