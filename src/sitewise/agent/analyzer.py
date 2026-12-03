@@ -81,6 +81,45 @@ class FichaSinScoring:
         )
 
 
+@dataclass(frozen=True)
+class FichaConScoring:
+    municipio: str
+    cod_ine: str
+    actividad: str
+    evaluacion: dict[str, Any]
+    aviso_alcance: str
+    riesgos: tuple[str, ...]
+
+    def redactar(self, *, incluir_riesgos: bool) -> str:
+        lineas = [f"**{self.municipio} (INE {self.cod_ine}) — {self.actividad.replace('_', ' ')}**"]
+        for dimension in ("riesgo", "atractivo"):
+            nota = self.evaluacion[dimension]
+            valor = nota["nota"]
+            texto = f"{valor}/100 ({nota['estado']})" if valor is not None else nota["estado"]
+            lineas.append(f"- {dimension.capitalize()} relativo: {texto}. {nota['motivo']}".rstrip())
+        if estado := self.evaluacion.get("cumple_minimos"):
+            lineas.append(f"- Cumplimiento de mínimos: {estado}. {self.evaluacion.get('motivo_minimos', '')}".rstrip())
+        for minimo in self.evaluacion.get("minimos", []):
+            nombre = minimo["id_indicador"].replace("_", " ")
+            unidad = minimo["unidad"]
+            if minimo["operador"] is not None and minimo["umbral"] is not None:
+                requisito = f" ({minimo['operador']} {minimo['umbral']} {unidad})"
+            else:
+                requisito = ""
+            valor = minimo["valor"]
+            dato = "sin dato" if valor is None else f"{valor} {unidad}".strip()
+            if minimo["aproximado"]:
+                dato += " (aproximado)"
+            aviso = minimo["aviso"] or minimo["motivo"]
+            lineas.append(f"  - {nombre}{requisito}: {dato}, {minimo['estado']}. {aviso}".rstrip())
+        if self.evaluacion.get("reglas_provisionales"):
+            lineas.append("- Evaluación con reglas provisionales.")
+        if incluir_riesgos and self.riesgos:
+            lineas.extend(("", "**Riesgos del municipio**", *(f"- {riesgo}" for riesgo in self.riesgos)))
+        lineas.extend(("", self.aviso_alcance))
+        return "\n".join(lineas).strip()
+
+
 def _resumir_indicadores(indicadores: list[dict[str, Any]], nombres: dict[str, str]) -> list[str]:
     por_id = {dato["id_indicador"]: dato for dato in indicadores}
     resumen = []
@@ -150,11 +189,19 @@ class SiteWiseAnalyzer:
         self.ultimos_datos_recuperados: list[str] = []
         self._alcances: set[AlcanceEvaluacion] = set()
         self._fichas_sin_scoring: dict[tuple[str, str], FichaSinScoring] = {}
+        self._fichas_con_scoring: dict[tuple[str, str], FichaConScoring] = {}
 
     def respuesta_sin_scoring(self) -> str | None:
-        if self._fichas_sin_scoring:
-            return "\n\n".join(ficha.redactar() for ficha in self._fichas_sin_scoring.values())
-        return None
+        """Compone la salida cuando alguna combinación carece de scoring sectorial."""
+        if not self._fichas_sin_scoring:
+            return None
+        municipios_con_perfil = {ficha.cod_ine for ficha in self._fichas_sin_scoring.values()}
+        bloques = [
+            ficha.redactar(incluir_riesgos=ficha.cod_ine not in municipios_con_perfil)
+            for ficha in self._fichas_con_scoring.values()
+        ]
+        bloques.extend(ficha.redactar() for ficha in self._fichas_sin_scoring.values())
+        return "\n\n".join(bloques)
 
     @property
     def alcance(self) -> AlcanceEvaluacion:
@@ -376,6 +423,16 @@ class SiteWiseAnalyzer:
             }
             if "indicadores" in datos:
                 resumen["riesgos_ambientales"] = _resumir_indicadores(datos["indicadores"], INDICADORES_RIESGO)
+            if (
+                datos["municipio"].get("cod_ine", consulta.cod_ine) != consulta.cod_ine
+                or evaluacion.get("cod_ine", consulta.cod_ine) != consulta.cod_ine
+                or evaluacion.get("actividad", consulta.actividad) != consulta.actividad
+            ):
+                raise ValueError("Identidad municipal o actividad incoherente.")
+            self._fichas_con_scoring[(consulta.cod_ine, consulta.actividad)] = FichaConScoring(
+                resumen["municipio"], consulta.cod_ine, consulta.actividad, evaluacion,
+                resumen["aviso_alcance"], tuple(resumen.get("riesgos_ambientales", [])),
+            )
         except (URLError, TimeoutError, ValueError, KeyError, TypeError):
             self._alcances.add(AlcanceEvaluacion.NO_VERIFICABLE)
             return "No se pudo obtener el scoring de la API. Comprueba el municipio y la actividad."
@@ -435,6 +492,7 @@ class SiteWiseAnalyzer:
         self.ultimos_datos_recuperados = []
         self._alcances.clear()
         self._fichas_sin_scoring.clear()
+        self._fichas_con_scoring.clear()
 
         messages: list[dict[str, Any]] = [{"role": "system", "content": self.SYSTEM_PROMPT}]
         messages.append({
@@ -508,7 +566,7 @@ class SiteWiseAnalyzer:
             tool_calls = response_message.tool_calls or []
             if not tool_calls:
                 docs_unicos = list(dict.fromkeys(self.ultimos_datos_recuperados))
-                return response_message.content or "", docs_unicos
+                return self.respuesta_sin_scoring() or response_message.content or "", docs_unicos
 
             solo_ine = all(
                 tc.function.name == "consultar_municipio_ine" for tc in tool_calls
@@ -560,17 +618,14 @@ class SiteWiseAnalyzer:
                     "content": tool_output,
                 })
 
-            respuesta_verificada = self.respuesta_sin_scoring()
-            if respuesta_verificada:
-                # Esta respuesta solo contiene hechos de las fichas sin cobertura.
-                return respuesta_verificada, list(dict.fromkeys(self.ultimos_datos_recuperados))
-
             if solo_ine and ine_consults < max_ine_consults:
                 ine_consults += 1
             else:
                 turn += 1
 
         docs_unicos = list(dict.fromkeys(self.ultimos_datos_recuperados))
+        if respuesta_verificada := self.respuesta_sin_scoring():
+            return respuesta_verificada, docs_unicos
 
         if docs_unicos:
             logger.warning(

@@ -140,6 +140,51 @@ class TestSiteWiseAnalyzer(unittest.TestCase):
         self.assertIsNone(evidencia["evaluacion"]["riesgo"]["nota"])
         self.assertIn(salida, self.analyzer.ultimos_datos_recuperados)
 
+    def test_salida_mixta_mantiene_minimos_distintos_para_cada_actividad(self):
+        cod_ine = "11014"
+        municipio = {"cod_ine": cod_ine, "nombre": "Conil de la Frontera"}
+        self.analyzer.codigos_ine_verificados.add(cod_ine)
+
+        def evaluar(codigo, actividad):
+            if actividad == "industria_papelera":
+                return {
+                    "estado": "sin_scoring_sectorial", "cod_ine": codigo, "actividad": actividad,
+                    "municipio": municipio, "indicadores": [],
+                }
+            logistica = actividad == "centro_logistico"
+            nota = {"nota": 70 if logistica else 42, "estado": "calculada", "confianza": 1, "motivo": ""}
+            estado = "cumple" if logistica else "no_cumple"
+            return {
+                "municipio": municipio, "aviso_alcance": "Evaluación orientativa a escala municipal.",
+                "evaluacion": {
+                    "cod_ine": codigo, "actividad": actividad, "riesgo": nota, "atractivo": nota,
+                    "cumple_minimos": estado, "reglas_provisionales": not logistica,
+                    "minimos": [{
+                        "id_indicador": "suelo_industrial_cartografiado_ha", "operador": ">=",
+                        "umbral": 10 if logistica else 80, "unidad": "ha", "valor": 51,
+                        "estado": estado, "aproximado": True, "aviso": "", "motivo": "",
+                    }],
+                },
+            }
+
+        self.analyzer.consultar_scoring = evaluar
+        for actividad in ("centro_logistico", "industria_papelera", "industria_agua"):
+            self.analyzer.tool_consultar_scoring(cod_ine, actividad)
+
+        texto = self.analyzer.respuesta_sin_scoring()
+        logistica, agua_y_papel = texto.split("— industria agua**")
+        agua, papel = agua_y_papel.split("SiteWise no dispone")
+        self.assertIn("— centro logistico**", logistica)
+        self.assertIn("Riesgo relativo: 70/100", logistica)
+        self.assertIn("(>= 10 ha): 51 ha (aproximado), cumple", logistica)
+        self.assertNotIn(">= 80 ha", logistica)
+        self.assertIn("Riesgo relativo: 42/100", agua)
+        self.assertIn("(>= 80 ha): 51 ha (aproximado), no_cumple", agua)
+        self.assertIn("Evaluación con reglas provisionales", agua)
+        self.assertNotIn(">= 10 ha", agua)
+        self.assertIn("«industria papelera»", papel)
+        self.assertNotIn("/100", papel)
+
     def setUp(self):
         with patch("sitewise.agent.analyzer.Groq"):
             self.mock_retriever = MagicMock()

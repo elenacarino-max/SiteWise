@@ -152,7 +152,10 @@ def test_conversaciones_continuas_aisladas_y_reinicio(cliente, monkeypatch):
     assert llamadas[2][1] == []
 
 
-def test_sin_scoring_sectorial_se_supervisa_y_reutiliza_en_el_siguiente_turno(cliente, monkeypatch):
+@pytest.mark.parametrize("con_scoring", [False, True])
+def test_sin_scoring_sectorial_se_supervisa_y_reutiliza_en_el_siguiente_turno(
+    cliente, cliente_con_reglas, monkeypatch, con_scoring,
+):
     from sitewise_api.servicio import Servicio
 
     analizador = pytest.importorskip("sitewise.agent.analyzer")
@@ -162,6 +165,21 @@ def test_sin_scoring_sectorial_se_supervisa_y_reutiliza_en_el_siguiente_turno(cl
     monkeypatch.setenv("GROQ_SUPERVISOR_MODEL", "openai/gpt-oss-20b")
     monkeypatch.setattr(rag, "SiteWiseRetriever", object)
     monkeypatch.setattr("sitewise_api.asistente.consumir_cuota", lambda: None)
+
+    if con_scoring:
+        cliente = cliente_con_reglas
+        oficial = cliente.get("/municipios/01001/evaluacion/logistica_prueba").json()["evaluacion"]
+        evaluar_original = Servicio.evaluar_con_reglas
+
+        def evaluar(servicio, cod_ine, actividad):
+            if actividad != "centro_logistico":
+                return evaluar_original(servicio, cod_ine, actividad)
+            respuesta = evaluar_original(servicio, cod_ine, "logistica_prueba")
+            return respuesta.model_copy(update={
+                "evaluacion": respuesta.evaluacion.model_copy(update={"actividad": actividad}),
+            })
+
+        monkeypatch.setattr(Servicio, "evaluar_con_reglas", evaluar)
 
     original_buscar, original_ficha = Servicio.buscar, Servicio.ficha
     buscar = MagicMock(side_effect=original_buscar)
@@ -181,25 +199,38 @@ def test_sin_scoring_sectorial_se_supervisa_y_reutiliza_en_el_siguiente_turno(cl
         return MagicMock(choices=[MagicMock(message=MagicMock(tool_calls=[llamada]), finish_reason="tool_calls")])
 
     aviso = "SiteWise no dispone de una evaluación específica para la actividad «industria papelera»."
+    cierre = MagicMock(choices=[MagicMock(
+        message=MagicMock(tool_calls=[], content="Datos consultados."), finish_reason="stop",
+    )])
+    ultimo_paso = (
+        herramienta("consultar_scoring_sitewise", cod_ine="01001", actividad="centro_logistico")
+        if con_scoring else cierre
+    )
     crear.side_effect = [
         herramienta("resolver_municipio_sitewise", nombre="Villaverde Alta"),
         herramienta("consultar_scoring_sitewise", cod_ine="01001", actividad="industria_papelera"),
+        ultimo_paso,
     ] * 2
 
     def dictamen(**kwargs):
         contexto = kwargs["messages"][1]["content"]
-        assert "Alcance de herramientas confirmado por SiteWise: municipal_sin_scoring" in contexto
+        alcance = "cobertura_mixta" if con_scoring else "municipal_sin_scoring"
+        assert f"Alcance de herramientas confirmado por SiteWise: {alcance}" in contexto
         assert '"estado":"sin_scoring_sectorial"' in contexto
-        assert '"evaluacion"' not in contexto
+        assert ('"evaluacion"' in contexto) == con_scoring
         assert aviso in contexto
         return MagicMock(choices=[MagicMock(finish_reason="stop", message=MagicMock(content=json.dumps({
             "aprobado": True, "puntuacion_calidad": 5, "datos_contrastados": True,
-            "analisis_riesgos_adecuado": False, "analisis_logistica_adecuado": True,
+            "analisis_riesgos_adecuado": con_scoring, "analisis_logistica_adecuado": True,
             "feedback_mejora": "Explica la cobertura con los datos disponibles.",
         })))])
 
     auditar.side_effect = dictamen
-    primera = cliente.post("/asistente", json={"pregunta": "¿Puedo instalar una papelera en Villaverde Alta?"})
+    pregunta = (
+        "Compara centro logístico e industria papelera en Villaverde Alta."
+        if con_scoring else "¿Puedo instalar una papelera en Villaverde Alta?"
+    )
+    primera = cliente.post("/asistente", json={"pregunta": pregunta})
     assert primera.status_code == 200
     segunda = cliente.post("/asistente", json={
         "conversacion_id": primera.json()["conversacion_id"], "pregunta": "¿Y hay una nota específica?",
@@ -209,11 +240,20 @@ def test_sin_scoring_sectorial_se_supervisa_y_reutiliza_en_el_siguiente_turno(cl
     assert aviso in segunda.json()["respuesta"]
     assert primera.json()["respuesta"] == segunda.json()["respuesta"]
     assert auditar.call_count == 2
-    assert buscar.call_count == ficha.call_count == 1
-    assert crear.call_count == 4  # No hay llamada al analista para redactar la ficha.
+    assert buscar.call_count == 1
+    assert ficha.call_count == (2 if con_scoring else 1)
+    assert crear.call_count == 6
+    if con_scoring:
+        sectorial, parcial = segunda.json()["respuesta"].split(aviso)
+        assert "centro logistico" in sectorial
+        assert f"Riesgo relativo: {oficial['riesgo']['nota']}/100" in sectorial
+        assert f"Atractivo relativo: {oficial['atractivo']['nota']}/100" in sectorial
+        assert f"Cumplimiento de mínimos: {oficial['cumple_minimos']}" in sectorial
+        assert "Cumplimiento de mínimos" not in parcial
+        assert "/100" not in parcial
     assert any(
         m["role"] == "assistant" and "Villaverde Alta (INE 01001)" in m["content"]
-        for m in crear.call_args_list[2].kwargs["messages"]
+        for m in crear.call_args_list[3].kwargs["messages"]
     )
 
 
