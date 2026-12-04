@@ -55,9 +55,10 @@ export default function CandidatosActividad({ resultado, filtrado, codigoSelecci
                   <span className="numero-candidato" aria-hidden="true">{fila.posicion}</span>
                   <span><strong>{item.nombre}</strong>{item.provincia && <><br />{item.provincia}</>}</span>
                 </button>
-                {filtrado && estado && estados[estado] && (
+                {(filtrado || fila.cumple_minimos !== 'cumple') && estado && estados[estado] && (
                   <span className="candidato-estado nota-actividad" data-estado={estado}>{estados[estado].nombre}</span>
                 )}
+                {!!fila.criticos_sin_datos?.length && <span className="nota-actividad">Evidencia crítica pendiente: {fila.criticos_sin_datos.join(', ')}</span>}
                 <div className="acciones-municipio">
                   <button type="button" onClick={() => onVerFicha(item)} aria-label={`Ver ficha de ${item.nombre}`}>Ver ficha</button>
                   <button type="button" onClick={() => onComparar(item)} disabled={guardado || comparacionLlena}>

@@ -1,11 +1,6 @@
 import type { DatosIndicadores } from './useIndicadores'
-import type { EstadoMinimo, Evaluacion, Nota } from './useApiSitewise'
-
-const estados: Record<EstadoMinimo, string> = {
-  cumple: 'Cumple',
-  no_cumple: 'No cumple',
-  no_evaluable: 'No evaluable',
-}
+import { estadosMinimos } from './useApiSitewise'
+import type { Evaluacion, Nota } from './useApiSitewise'
 
 const puntos = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 })
 const porcentaje = new Intl.NumberFormat('es-ES', { style: 'percent', maximumFractionDigits: 0 })
@@ -16,12 +11,20 @@ function NotaEvaluada({ titulo, nota }: { titulo: string; nota: Nota }) {
       <dt>{titulo}</dt>
       <dd>
         <strong>{nota.nota === null ? (nota.estado === 'sin_reglas' ? 'Sin reglas' : 'No evaluable') : puntos.format(nota.nota) + ' / 100'}</strong>
-        {nota.estado === 'calculada_parcial' && (
-          <span>Nota parcial · Cobertura de datos: {porcentaje.format(nota.confianza)}</span>
+        {nota.estado !== 'sin_reglas' && (
+          <span>{nota.estado === 'calculada_parcial' && 'Nota parcial · '}Cobertura ponderada: {porcentaje.format(nota.confianza)}</span>
         )}
         {nota.motivo && <span>{nota.motivo}</span>}
       </dd>
     </div>
+  )
+}
+
+export function AvisoRevisionHumana() {
+  return (
+    <p className="nota-actividad">
+      La evaluación es orientativa y requiere revisión humana antes de tomar una decisión de inversión.
+    </p>
   )
 }
 
@@ -30,6 +33,7 @@ export default function EvaluacionMunicipal({ evaluacion, datos }: {
   datos: DatosIndicadores | null
 }) {
   const nombre = (id: string) => datos?.indicadores[id]?.nombre ?? id.replaceAll('_', ' ')
+  const faltaEvidencia = evaluacion.indicadores_criticos?.filter(({ estado }) => estado !== 'utilizable') ?? []
 
   return (
     <>
@@ -37,17 +41,26 @@ export default function EvaluacionMunicipal({ evaluacion, datos }: {
         <NotaEvaluada titulo="Riesgo relativo" nota={evaluacion.riesgo} />
         <NotaEvaluada titulo="Atractivo relativo" nota={evaluacion.atractivo} />
         <div>
-          <dt>Requisitos mínimos</dt>
-          <dd><strong>{estados[evaluacion.cumple_minimos]}</strong></dd>
+          <dt>Mínimos del modelo</dt>
+          <dd><strong>{estadosMinimos[evaluacion.cumple_minimos]}</strong></dd>
         </div>
       </dl>
+      {faltaEvidencia.length > 0 && (
+        <div className="aviso-reglas">
+          <strong>Valoración no concluyente en estos aspectos críticos</strong>
+          <ul>{faltaEvidencia.map((dato) => (
+            <li key={dato.id_indicador}>{dato.nombre} · {dato.motivo}</li>
+          ))}</ul>
+        </div>
+      )}
+      {evaluacion.verificaciones_pendientes && <p className="nota-actividad">{evaluacion.verificaciones_pendientes}</p>}
       {evaluacion.minimos.length > 0 ? (
         <details className="explicacion-evaluacion">
           <summary>Cómo se han evaluado los requisitos</summary>
           <ul>
             {evaluacion.minimos.map((minimo, indice) => (
               <li key={minimo.id_indicador + '-' + indice}>
-                <strong>{nombre(minimo.id_indicador)} · {estados[minimo.estado]}</strong>
+                <strong>{nombre(minimo.id_indicador)} · {estadosMinimos[minimo.estado]}</strong>
                 {minimo.motivo && <div>{minimo.motivo}</div>}
                 {minimo.aviso && <div>{minimo.aviso}</div>}
               </li>

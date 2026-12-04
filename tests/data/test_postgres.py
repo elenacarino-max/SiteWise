@@ -86,13 +86,13 @@ def test_valores_que_apuntan_a_un_municipio_inexistente(directorio_datos, esquem
         cargar_csv(directorio_datos, URL, esquema)
 
 
-def test_una_carga_fallida_deja_los_datos_anteriores(directorio_datos, esquema):
+def test_una_segunda_carga_conserva_los_datos_anteriores(directorio_datos, esquema):
     cargar_csv(directorio_datos, URL, esquema)
     with (directorio_datos / "valores.csv").open("a", encoding="utf-8") as f:
         f.write("99999,suelo_ha,1,real,municipal,2020,f1,observado,m,u\n")
-    with pytest.raises(ErrorCarga):
-        cargar_csv(directorio_datos, URL, esquema)
-    assert RepositorioPostgres(URL, esquema).info()["observaciones"] == 9  # sigue como estaba
+    resumen = cargar_csv(directorio_datos, URL, esquema)
+    assert resumen["omitido"] is True
+    assert RepositorioPostgres(URL, esquema).info()["observaciones"] == 9
 
 
 def test_filas_duplicadas(directorio_datos, esquema):
@@ -119,6 +119,18 @@ def test_columnas_que_no_guardo_se_avisan(directorio_datos, esquema):
 def test_base_sin_tablas(esquema):
     with pytest.raises(DatosNoDisponibles, match="cargador"):
         RepositorioPostgres(URL, esquema)
+
+
+def test_esquema_parcial_nunca_se_borra(directorio_datos, esquema):
+    with psycopg.connect(URL) as conexion:
+        conexion.execute(f"CREATE SCHEMA {esquema}")
+        conexion.execute(f"CREATE TABLE {esquema}.municipios (cod_ine text PRIMARY KEY)")
+    with pytest.raises(ErrorCarga, match="incompletas"):
+        cargar_csv(directorio_datos, URL, esquema)
+    with psycopg.connect(URL) as conexion:
+        assert conexion.execute(
+            "SELECT to_regclass(%s)", (f"{esquema}.municipios",)
+        ).fetchone()[0] is not None
 
 
 def test_no_se_puede_conectar():
@@ -227,10 +239,11 @@ def test_perfiles_desde_postgres_igual_que_desde_csv(directorio_datos, directori
     assert repo_pg_perfiles.info()["perfiles_version"] == "v01"
 
 
-def test_recargar_sin_perfiles_elimina_las_tablas_viejas(directorio_datos, directorio_perfiles, tmp_path, esquema):
+def test_recargar_sin_perfiles_conserva_las_tablas_viejas(directorio_datos, directorio_perfiles, tmp_path, esquema):
     cargar_csv(directorio_datos, URL, esquema, directorio_perfiles)
-    cargar_csv(directorio_datos, URL, esquema, tmp_path)  # sin perfiles
-    assert RepositorioPostgres(URL, esquema).perfil("28001") is None
+    resumen = cargar_csv(directorio_datos, URL, esquema, tmp_path)  # sin perfiles
+    assert resumen["omitido"] is True
+    assert RepositorioPostgres(URL, esquema).perfil("28001") is not None
 
 
 def test_perfiles_de_otro_dataset_dan_un_error_claro(directorio_datos, directorio_perfiles, esquema):

@@ -3,9 +3,9 @@
 Uso, desde la raíz del repo (con la base de datos arrancada):
     python -m sitewise.db.cargador
 
-Cada carga BORRA y vuelve a crear las tres tablas: el dataset se sustituye entero por versión,
-así que cargar dos veces da el mismo resultado (no duplica filas). Se hace en una sola
-transacción: si algo falla, la base se queda como estaba.
+La primera carga crea las tablas si no existen. En los siguientes arranques,
+se conservan todas las tablas y datos existentes sin sustituirlos.
+Para actualizar el dataset hay que usar una migración explícita con respaldo.
 """
 
 from __future__ import annotations
@@ -154,10 +154,43 @@ def cargar_csv(
                     "Créala con ENCODING 'UTF8' (la imagen oficial de PostgreSQL ya lo hace así)."
                 )
             with conexion.cursor() as cur:
-                cur.execute(
-                    f"DROP TABLE IF EXISTS {esquema}.municipios_cercanos, {esquema}.perfiles_municipios, {esquema}.perfiles_definicion, "
-                    f"{esquema}.valores, {esquema}.indicadores, {esquema}.municipios"
+                tablas_sitewise = (
+                    "municipios", "indicadores", "valores",
+                    "perfiles_definicion", "perfiles_municipios", "municipios_cercanos",
                 )
+                existentes = {
+                    tabla for tabla in tablas_sitewise
+                    if cur.execute(
+                        "SELECT to_regclass(%s)", (f"{esquema}.{tabla}",)
+                    ).fetchone()[0] is not None
+                }
+                if existentes:
+                    requeridas = {"municipios", "indicadores", "valores"}
+                    perfiles = {"perfiles_definicion", "perfiles_municipios"}
+                    if not requeridas.issubset(existentes) or len(existentes & perfiles) == 1:
+                        raise ErrorCarga(
+                            "El esquema contiene tablas SiteWise incompletas. "
+                            "No se ha modificado ni eliminado nada: revisa la base antes de continuar."
+                        )
+
+                    def contar(tabla: str) -> int:
+                        return cur.execute(f"SELECT COUNT(*) FROM {esquema}.{tabla}").fetchone()[0]
+
+                    tiene_geom = cur.execute(
+                        "SELECT 1 FROM information_schema.columns "
+                        "WHERE table_schema = %s AND table_name = 'municipios' "
+                        "AND column_name = 'geom'", (esquema,)
+                    ).fetchone() is not None
+                    return {
+                        "municipios": contar("municipios"),
+                        "indicadores": contar("indicadores"),
+                        "valores": contar("valores"),
+                        "columnas_ignoradas": {},
+                        "postgis": tiene_geom,
+                        "perfiles": contar("perfiles_municipios") if "perfiles_municipios" in existentes else None,
+                        "cercanos": contar("municipios_cercanos") if "municipios_cercanos" in existentes else None,
+                        "omitido": True,
+                    }
                 cur.execute(ddl(esquema))
                 orden = ["municipios", "indicadores", "valores"]
                 if con_perfiles:
@@ -187,6 +220,7 @@ def cargar_csv(
         "postgis": postgis,
         "perfiles": len(tablas["perfiles_municipios"]) if con_perfiles else None,
         "cercanos": len(tablas["municipios_cercanos"]) if f_cercanos is not None else None,
+        "omitido": False,
     }
 
 
@@ -210,7 +244,13 @@ def main() -> None:
     except (ErrorCarga, DatosNoDisponibles, ValueError) as exc:
         raise SystemExit(f"Error: {exc}") from exc
 
-    print(f"Cargado '{directorio}' en el esquema '{args.esquema}':")
+    if resumen.get("omitido", False):
+        print(
+            f"Ya existen las tablas SiteWise en '{args.esquema}': carga omitida. "
+            "No se ha borrado ni sustituido ningún dato."
+        )
+    else:
+        print(f"Cargado '{directorio}' en el esquema '{args.esquema}':")
     print(f"  municipios  {resumen['municipios']:>8}")
     print(f"  indicadores {resumen['indicadores']:>8}")
     print(f"  valores     {resumen['valores']:>8}")
