@@ -1,7 +1,7 @@
-import { useMemo } from 'react'
-import { GeoJSON, MapContainer, Marker, useMapEvents } from 'react-leaflet'
+import { Fragment, useEffect, useMemo, useRef } from 'react'
+import { CircleMarker, GeoJSON, MapContainer, Marker, ZoomControl, useMap, useMapEvents } from 'react-leaflet'
 import { divIcon, Path } from 'leaflet'
-import type { LatLngBoundsExpression } from 'leaflet'
+import type { LatLngBoundsExpression, Map as MapaLeaflet } from 'leaflet'
 import type { Feature, FeatureCollection, LineString, Position } from 'geojson'
 import type { Municipio } from './municipiosEjemplo'
 import type { Contornos, DatosMunicipio } from './useMunicipios'
@@ -15,6 +15,7 @@ type Props = {
   datos: Contornos | null
   error: boolean
   codigoSeleccionado?: string
+  codigosDelChat: string[]
   capa: typeof capasMapa[number]
   indicadores: DatosIndicadores | null
   puntuaciones: ReadonlyMap<string, FilaMapaApi>
@@ -29,6 +30,31 @@ type PropiedadesLimiteProvincia = {
 type LimitesProvincia = FeatureCollection<LineString, PropiedadesLimiteProvincia>
 
 const encuadrePrincipal: LatLngBoundsExpression = [[35.6, -9.5], [44, 4.5]]
+
+const encuadreCanarias: LatLngBoundsExpression = [[27.5, -18.3], [29.5, -13.3]]
+
+function ZoomConCtrlYRueda() {
+  const mapa = useMap()
+
+  useEffect(() => {
+    const contenedor = mapa.getContainer()
+    let ultimoZoom = -Infinity
+
+    function acercarOAlejar(evento: WheelEvent) {
+      if (!evento.ctrlKey || evento.deltaY === 0) return
+      evento.preventDefault()
+      if (evento.timeStamp - ultimoZoom < 90) return
+      ultimoZoom = evento.timeStamp
+      const zoom = mapa.getZoom() + (evento.deltaY < 0 ? 1 : -1)
+      mapa.setZoomAround(mapa.mouseEventToContainerPoint(evento), zoom, { animate: false })
+    }
+
+    contenedor.addEventListener('wheel', acercarOAlejar, { passive: false })
+    return () => contenedor.removeEventListener('wheel', acercarOAlejar)
+  }, [mapa])
+
+  return null
+}
 
 function ReencuadrarMapaPrincipal() {
   const mapa = useMapEvents({
@@ -96,7 +122,15 @@ function crearLimitesProvincia(datos: Contornos | null): LimitesProvincia | null
   return { type: 'FeatureCollection', features }
 }
 
-export default function MapaMunicipios({ datos, error, codigoSeleccionado, capa, indicadores, puntuaciones, candidatos, onSeleccionar }: Props) {
+export default function MapaMunicipios({ datos, error, codigoSeleccionado, codigosDelChat, capa, indicadores, puntuaciones, candidatos, onSeleccionar }: Props) {
+  const mapaPrincipal = useRef<MapaLeaflet>(null)
+  const mapaCanarias = useRef<MapaLeaflet>(null)
+
+  function volverAVistaGeneral() {
+    mapaPrincipal.current?.fitBounds(encuadrePrincipal, { animate: false })
+    mapaCanarias.current?.fitBounds(encuadreCanarias, { animate: false })
+  }
+
   const limitesProvincia = useMemo(() => crearLimitesProvincia(datos), [datos])
   const estilos = useMemo(() => {
     const css = getComputedStyle(document.documentElement)
@@ -123,9 +157,12 @@ export default function MapaMunicipios({ datos, error, codigoSeleccionado, capa,
     }
   }, [capa, indicadores, puntuaciones])
 
-  const seleccionado = useMemo(() => datos?.features.find((item) =>
-    String(item.properties.cod_ine).padStart(5, '0') === codigoSeleccionado,
-  ), [datos, codigoSeleccionado])
+  const seleccionados = useMemo(() => {
+    const codigos = new Set([codigoSeleccionado, ...codigosDelChat])
+    return datos?.features.filter((item) =>
+      codigos.has(String(item.properties.cod_ine).padStart(5, '0')),
+    ) ?? []
+  }, [datos, codigoSeleccionado, codigosDelChat])
 
   if (error) {
     return <p role="alert">No se pudieron cargar los municipios. Recarga la página para volver a intentarlo.</p>
@@ -196,20 +233,26 @@ export default function MapaMunicipios({ datos, error, codigoSeleccionado, capa,
   }
 
   function dibujarSeleccion(canarias: boolean) {
-    if (!seleccionado) return null
-    const provincia = String(seleccionado.properties.cod_provincia)
-    if ((provincia === '35' || provincia === '38') !== canarias) return null
-
-    return (
-      <>
-        <GeoJSON key={codigoSeleccionado + '-halo'} data={seleccionado}
-          style={{ color: estilos.halo, fill: false, weight: 6, opacity: capa.cortes ? 1 : 0 }}
-          interactive={false} />
-        <GeoJSON key={codigoSeleccionado} data={seleccionado}
-          style={{ color: estilos.acento, fillColor: estilos.acento, fillOpacity: capa.cortes ? 0 : 0.65, weight: 3 }}
-          interactive={false} />
-      </>
-    )
+    return seleccionados.map((seleccionado) => {
+      const { cod_ine, cod_provincia, lat, lon } = seleccionado.properties
+      if (['35', '38'].includes(String(cod_provincia)) !== canarias) return null
+      const codigo = String(cod_ine).padStart(5, '0')
+      return (
+        <Fragment key={codigo}>
+          <GeoJSON data={seleccionado}
+            style={{ color: estilos.halo, fill: false, weight: 6, opacity: capa.cortes ? 1 : 0 }}
+            interactive={false} />
+          <GeoJSON data={seleccionado}
+            style={{ color: estilos.acento, fillColor: estilos.acento, fillOpacity: capa.cortes ? 0 : 0.65, weight: 3 }}
+            interactive={false} />
+          {codigosDelChat.includes(codigo) && lat != null && lon != null && (
+            <CircleMarker center={[Number(lat), Number(lon)]} radius={6}
+              pathOptions={{ color: estilos.halo, fillColor: estilos.acento, fillOpacity: 1, weight: 2 }}
+              interactive={false} />
+          )}
+        </Fragment>
+      )
+    })
   }
 
   function dibujarLimitesProvincia(canarias: boolean) {
@@ -243,41 +286,45 @@ export default function MapaMunicipios({ datos, error, codigoSeleccionado, capa,
     <div>
       <div className="mapa-marco">
         <MapContainer
+          ref={mapaPrincipal}
           bounds={encuadrePrincipal}
           zoomSnap={0.1}
           className="mapa-municipios mapa-principal"
           scrollWheelZoom={false}
-          dragging={false}
-          doubleClickZoom={false}
-          touchZoom={false}
-          boxZoom={false}
-          keyboard={false}
+          maxZoom={13}
           zoomControl={false}
           attributionControl={false}
           preferCanvas
         >
           <ReencuadrarMapaPrincipal />
+          <ZoomConCtrlYRueda />
+          <ZoomControl position="topright" zoomInTitle="Acercar mapa" zoomOutTitle="Alejar mapa" />
           {dibujar(false)}
           {dibujarLimitesProvincia(false)}
           {dibujarSeleccion(false)}
           {dibujarCandidatos(false)}
         </MapContainer>
 
+        <button type="button" className="mapa-vista-general" onClick={volverAVistaGeneral}>
+          Vista general
+        </button>
+
+        <p className="mapa-ayuda-zoom">Usa Ctrl + rueda para acercar o alejar.</p>
+
         <div className="mapa-canarias">
           <MapContainer
-            bounds={[[27.5, -18.3], [29.5, -13.3]]}
+            ref={mapaCanarias}
+            bounds={encuadreCanarias}
             zoomSnap={0.1}
             className="mapa-municipios mapa-islas"
             scrollWheelZoom={false}
-            dragging={false}
-            doubleClickZoom={false}
-            touchZoom={false}
-            boxZoom={false}
-            keyboard={false}
+            maxZoom={13}
             zoomControl={false}
             attributionControl={false}
             preferCanvas
           >
+            <ZoomConCtrlYRueda />
+            <ZoomControl position="topright" zoomInTitle="Acercar mapa" zoomOutTitle="Alejar mapa" />
             {dibujar(true)}
             {dibujarLimitesProvincia(true)}
             {dibujarSeleccion(true)}

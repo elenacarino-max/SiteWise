@@ -233,6 +233,11 @@ details[open] > .titulo-desplegable .flecha-desplegable {
   font-weight: 650;
 }
 
+.buscador select {
+  inline-size: 100%;
+  margin-block-end: 12px;
+}
+
 .campo-busqueda input {
   background: var(--surface-raised);
 }
@@ -286,7 +291,7 @@ details[open] > .titulo-desplegable .flecha-desplegable {
   background: var(--surface);
 }
 
-@media (min-width: 851px) {
+@media (min-width: 64rem) {
   .explorar-contenido {
     grid-template-columns: minmax(0, 1fr) minmax(300px, 29%);
     grid-template-areas: "mapa lateral";
@@ -437,6 +442,34 @@ details[open] > .titulo-desplegable .flecha-desplegable {
   border: 0;
 }
 
+.mapa-vista-general {
+  position: absolute;
+  inset-block-start: 10px;
+  inset-inline-end: 50px;
+  z-index: 1;
+}
+
+.mapa-ayuda-zoom {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mapa-ayuda-zoom {
+    position: absolute;
+    inset-block-start: 60px;
+    inset-inline-end: 50px;
+    z-index: 1;
+    display: block;
+    margin: 0;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: var(--surface);
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+    pointer-events: none;
+  }
+}
+
 .mapa-canarias {
   position: absolute;
   left: 12px;
@@ -446,7 +479,7 @@ details[open] > .titulo-desplegable .flecha-desplegable {
 }
 
 .mapa-islas {
-  height: clamp(64px, 11vw, 100px);
+  height: clamp(80px, 11vw, 100px);
   border-color: var(--border-control);
   border-radius: 8px;
 }
@@ -726,21 +759,81 @@ details[open] > .titulo-desplegable .flecha-desplegable {
   cursor: pointer;
 }
 
-@media (max-width: 850px) {
+@media (width < 64rem) {
   .mapa-principal {
     aspect-ratio: auto;
-    height: clamp(360px, 80dvw, 600px);
+    height: clamp(18rem, 65dvw, 36rem);
   }
 }
 
-@media (max-width: 450px) {
-  .navegacion button {
-    min-inline-size: 0;
+@media (max-width: 600px) {
+  .navegacion {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 4px;
-    padding-inline: 8px;
+    inline-size: 100%;
+  }
+
+  .navegacion button {
+    flex-direction: column;
+    min-inline-size: 0;
+    gap: 2px;
+    padding-inline: 2px;
     font-size: 0.875rem;
   }
 
+  .panel-inversion:not([hidden]),
+  .buscador,
+  .resumen-municipal,
+  .chatbot-sitewise {
+    padding-inline: 12px;
+  }
+
+  .selector-capa {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    inline-size: 100%;
+  }
+
+  .selector-capa button {
+    justify-self: start;
+  }
+
+  .cabecera-chat {
+    flex-wrap: wrap;
+  }
+
+  .mapa-canarias {
+    position: relative;
+    inset: auto;
+    inline-size: min(100% - 24px, 15rem);
+    margin: 0 12px 12px;
+  }
+
+  .mapa-islas {
+    height: 7rem;
+  }
+}
+
+@media (pointer: coarse) {
+  .panel-inversion .tolerancia-opcional button,
+  .panel-inversion select {
+    min-block-size: 44px;
+  }
+
+  .mapa-municipios .leaflet-control-zoom a {
+    inline-size: 44px;
+    block-size: 44px;
+    line-height: 44px;
+  }
+
+  .mapa-islas {
+    min-block-size: 7rem;
+  }
+
+  .mapa-vista-general {
+    inset-inline-end: 64px;
+  }
 }
 
 @media (forced-colors: active) {
@@ -1371,7 +1464,7 @@ details[open] > .titulo-desplegable .flecha-desplegable {
 .leyenda-candidatos summary { cursor: pointer; }
 .leyenda-candidatos ul { padding-inline-start: 18px; }
 
-@media (min-width: 851px) {
+@media (min-width: 64rem) {
   .explorar-lateral .candidatos-actividad,
   .explorar-lateral .resumen-municipal,
   .explorar-lateral .chatbot-sitewise {

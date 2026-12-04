@@ -55,7 +55,10 @@ python -m sitewise.db.cargador
 
 Sin `--datos`, el cargador usa la misma entrega que la API: `SITEWISE_DATA_DIR` si está definida o, si no, la más reciente (la v04 candidata). Para cargar otra carpeta, añade `--datos RUTA`. Si la carpeta no tiene `valores_app.csv`, el cargador usa `valores.csv`.
 
-La carga borra y vuelve a crear las tablas en una sola transacción, así que se puede repetir. Hay que repetirla tras cada `git pull` que cambie los perfiles.
+La primera carga crea las tablas en una sola transacción. Si el esquema ya contiene una entrega,
+volver a ejecutar el cargador conserva los datos y perfiles existentes. Consulta la
+[guía de identificación y actualización de PostgreSQL](../architecture/postgresql.md#identificar-y-actualizar-una-entrega)
+antes de incorporar otra versión.
 
 4. Arrancar la API con la base. La API usa `SITEWISE_DATABASE_URL`, no las variables `POSTGRES_*`:
 

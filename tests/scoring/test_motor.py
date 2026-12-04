@@ -76,6 +76,21 @@ def test_riesgo_es_una_nota_aparte(motor):
     assert motor.evaluar("D", "demo", observaciones("D")).riesgo.nota == pytest.approx(87.5)
 
 
+def test_cero_valido_y_no_finitos(motor):
+    datos = pd.DataFrame({"id_indicador": ["estres"] * 4, "valor": [0, 10, float("nan"), float("inf")]})
+    normalizador = Normalizador(datos)
+    assert normalizador.n("estres") == 2
+    assert normalizador.percentil("estres", 0) == 25
+    observacion = observaciones("A")
+    observacion["estres"] = Observacion(0, "real", "municipal")
+    observacion["suelo_ha"] = Observacion(float("inf"), "real", "municipal")
+    evaluacion = motor.evaluar("A", "demo", observacion)
+    assert evaluacion.riesgo.componentes[0].usado
+    assert evaluacion.riesgo.componentes[0].valor == 0
+    assert evaluacion.cumple_minimos == EstadoMinimo.NO_EVALUABLE
+    assert evaluacion.minimos[0].valor is None
+
+
 def test_minimo_cumple_y_no_cumple(motor):
     assert motor.evaluar("A", "demo", observaciones("A")).cumple_minimos == EstadoMinimo.CUMPLE
     # D tiene 5 ha y el mínimo es >= 10
