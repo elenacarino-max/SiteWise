@@ -108,7 +108,7 @@ class FichaConScoring:
         if lagunas:
             lineas.append(f"Valoración no concluyente en estos aspectos críticos: {', '.join(lagunas)}.")
         if verificaciones := self.evaluacion.get("verificaciones_pendientes"):
-            coberturas = ", ".join(f"{d} {self.evaluacion[d]['confianza']:.0%}" for d in ("atractivo", "riesgo"))
+            coberturas = ", ".join(f"{d} {self.evaluacion[d]['confianza']:.1%}" for d in ("atractivo", "riesgo"))
             lineas.append(f"Cobertura ponderada: {coberturas}.")
             lineas.append(verificaciones)
         return lineas
