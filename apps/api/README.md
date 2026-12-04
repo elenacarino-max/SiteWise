@@ -33,7 +33,7 @@ Sin datos, `/health` responde
 | `GET /perfiles` | Los perfiles de municipios (clustering de Helen): descripción y medianas |
 | `GET /municipios/{cod_ine}/cercanos` | Los 5 municipios geográficamente más próximos (posición y distancia en km). No depende del perfil |
 | `GET /municipios/{cod_ine}/similares` | Municipios con el mismo perfil, del más cercano al más lejano (`provincia`, `ccaa`, `limite`, `desplazamiento`) |
-| `GET /actividades` | Actividades con reglas cargadas y si están aprobadas o son provisionales |
+| `GET /actividades` | Actividades con reglas cargadas y tipo de aprobación del modelo |
 | `GET /apetito/configuracion` | Bloques, umbrales provisionales y perfiles orientativos |
 | `GET /apetito/cobertura/natural` | Municipios con datos utilizables para cada indicador natural y para ambos |
 | `POST /asistente` | Pregunta al agente con contexto de la selección actual y devuelve la respuesta y su estado de revisión |
@@ -42,6 +42,8 @@ Sin datos, `/health` responde
 | `GET /comparar?municipios=A,B[,C]&actividad=X` | Compara 2 o 3 municipios: tabla resumen, indicadores lado a lado y evaluación de cada uno |
 | `GET /actividades/{actividad}/ranking` | Municipios ordenados por UNA dimensión (`ordenar_por=atractivo\|riesgo`), con `provincia`, `ccaa`, `cumple_minimos`, `limite`, `desplazamiento` |
 | `GET /actividades/{actividad}/mapa` | Todos los municipios con coordenadas y notas, sin paginar, con los mismos filtros |
+
+Las evaluaciones detalladas incluyen `tipo_aprobacion`, `indicadores_criticos` y `verificaciones_pendientes`. La comparación, ranking y mapa incluyen `criticos_sin_datos` por municipio. Los campos históricos se conservan. Una nota parcial puede seguir siendo válida cuando falta un indicador crítico. Los mínimos del modelo y la evidencia del emplazamiento se interpretan por separado. [Evaluación municipal de actividades industriales](../../docs/architecture/actividades-industriales.md)
 
 La primera llamada de ranking o mapa a una actividad tarda unos segundos (evalúa los 8.132 municipios); después
 responde al instante porque guarda el resultado. En el ranking, atractivo se ordena de mayor a menor y riesgo de menor
@@ -66,14 +68,54 @@ monta esa ruta en un volumen persistente. Varios procesos en el mismo servidor p
 archivo. Si se despliega en varios servidores, usa un almacén de cuotas compartido antes de escalar.
 Cada ronda del analista admite hasta tres pasos de herramientas y, si hay evidencia, una llamada
 de redacción final. Con hasta dos rondas de supervisión, una consulta admite hasta diez llamadas
-ordinarias al proveedor. Si Groq devuelve 429 con una espera de hasta 8 segundos, el analista
-puede reintentar la misma llamada. Cada ronda admite hasta dos reintentos y 12 segundos de espera
-acumulada.
+ordinarias al proveedor. Si Groq devuelve 429 con una espera de hasta 20 segundos, el analista
+puede reintentar la misma llamada. Cada ronda admite hasta dos reintentos y 24 segundos de espera
+acumulada. Cuando la revisión llega al límite, la API devuelve 429 con `Retry-After` si Groq
+proporcionó ese valor. Los datos no aprobados no se muestran.
+
+El analista recibe como máximo cuatro mensajes anteriores. Las resoluciones inequívocas de municipio
+y las consultas de scoring se reutilizan por conversación durante cinco minutos. La ausencia de
+reglas sectoriales se comunica como un resultado de cobertura e incluye indicadores municipales
+verificados cuando están disponibles.
+
+### Diagnóstico de Structured Outputs
+
+Se comprobó el cuerpo serializado por el SDK del contenedor con un transporte simulado. El
+supervisor enviaba `openai/gpt-oss-20b`, `type=json_schema`, `strict=true`, seis campos
+obligatorios, temperatura 0, razonamiento bajo, 1.024 tokens de salida y sin streaming ni herramientas.
+En esa versión se observaron HTTP 400 `json_validate_failed`. El esquema actual envía solo tipos
+primitivos, campos requeridos y `additionalProperties=false`. La puntuación 1–5 se comprueba en
+la aplicación. El registro del fallo incluye el código y el estado, sin contenido de la generación.
+
+Si el 400 persiste, ejecutar una vez desde la raíz con el entorno local ya configurado. La prueba
+hace **una llamada real a Groq** con datos sintéticos, sin invocar herramientas ni leer bases de datos.
+
+```powershell
+@'
+from sitewise.agent.supervisor import SiteWiseSupervisor
+
+supervisor = SiteWiseSupervisor(model_name="openai/gpt-oss-20b")
+supervisor.client = supervisor.client.with_options(timeout=15, max_retries=0)
+resultado = supervisor.supervisar(
+    "¿Hay evaluación sectorial para una papelera?",
+    "El municipio ficticio no tiene evaluación sectorial para esta actividad.",
+    ['{"municipio":"Municipio ficticio","estado":"sin_scoring_sectorial"}'],
+)
+print({"modelo": supervisor.model, "aprobada": resultado.aprobado,
+       "fallo_tecnico": resultado.fallo_tecnico, "codigo": resultado.codigo_fallo})
+'@ | .\.venv\Scripts\python.exe -
+```
+
+Si falla con `json_validate_failed`, queda aislado el contrato de generación del proveedor frente
+al flujo de herramientas. Si funciona, aún queda repetir con la consulta original para evaluar
+si el fallo depende del contexto o es intermitente.
 La concurrencia del asistente se limita con `SITEWISE_ASISTENTE_CONCURRENCIA` (2 por defecto); al
 superarla devuelve 429 sin bloquear indefinidamente.
-El supervisor usa por defecto en la plantilla `openai/gpt-oss-20b`. Se separó del analista
-`openai/gpt-oss-120b` tras observar saturación de la cuota de tokens por minuto. Ambos modelos
-son configurables en el entorno.
+El supervisor se configura por separado mediante `GROQ_SUPERVISOR_MODEL`. La plantilla propone
+`qwen/qwen3.8-27b`. Si la variable está vacía o ausente, se usa `openai/gpt-oss-20b`. Un modelo
+explícito incompatible devuelve `503 modelo_supervisor_incompatible` antes de llamar a Groq.
+El analista conserva su propia selección en `GROQ_MODEL`. Consulta la
+[lista de modelos compatibles con modo estricto](https://console.groq.com/docs/structured-outputs#supported-models).
 
 Para aplicar a la entrega activa las estimaciones del notebook 08, ejecuta desde la raíz
 `python -m scripts.preparar_agua_app` y reinicia la API. El script genera `valores_app.csv` y

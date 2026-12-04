@@ -9,6 +9,8 @@ from threading import RLock
 from typing import Any
 from uuid import UUID, uuid4
 
+CacheHerramientas = dict[tuple[str, ...], tuple[float, dict[str, Any]]]
+
 
 @dataclass
 class SesionConversacion:
@@ -16,6 +18,7 @@ class SesionConversacion:
     mensajes: list[dict[str, str]] = field(default_factory=list)
     contexto_pantalla: dict[str, Any] = field(default_factory=dict)
     actualizada_en: float = field(default_factory=time.monotonic)
+    herramientas: CacheHerramientas = field(default_factory=dict)
 
 
 class ConversacionNoEncontrada(LookupError):
@@ -63,6 +66,7 @@ class AlmacenConversaciones:
                 mensajes=[dict(mensaje) for mensaje in sesion.mensajes],
                 contexto_pantalla=dict(sesion.contexto_pantalla),
                 actualizada_en=sesion.actualizada_en,
+                herramientas=dict(sesion.herramientas),
             )
 
     def confirmar_turno(
@@ -71,6 +75,7 @@ class AlmacenConversaciones:
         pregunta: str,
         respuesta: str,
         contexto_pantalla: dict[str, Any],
+        herramientas: CacheHerramientas | None = None,
     ) -> None:
         """Guarda un turno completo; nunca deja una pregunta huérfana tras un fallo."""
         with self._candado:
@@ -84,6 +89,14 @@ class AlmacenConversaciones:
             sesion.mensajes = sesion.mensajes[-self.max_mensajes:]
             sesion.contexto_pantalla = dict(contexto_pantalla)
             sesion.actualizada_en = time.monotonic()
+            sesion.herramientas.update(herramientas or {})
+            vigentes = sorted(
+                ((clave, entrada) for clave, entrada in sesion.herramientas.items()
+                 if entrada[0] > sesion.actualizada_en),
+                key=lambda item: item[1][0],
+                reverse=True,
+            )
+            sesion.herramientas = dict(vigentes[:12])
 
     def _purgar_caducadas(self) -> None:
         limite = time.monotonic() - self.ttl_segundos

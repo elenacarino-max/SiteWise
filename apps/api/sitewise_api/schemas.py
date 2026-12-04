@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from pydantic import BaseModel
 
-from sitewise.scoring.modelos import Evaluacion
+from sitewise.scoring.modelos import Evaluacion, TipoAprobacion
 
 AVISO_ALCANCE = (
     "Evaluación orientativa a escala municipal. "
-    "Esta evaluación no garantiza la aptitud de una parcela concreta. "
-    "Las distancias se miden en línea recta."
+    "El modelo no garantiza la aptitud de una parcela concreta. "
+    "El suelo cartografiado es superficie municipal registrada y no acredita parcelas disponibles, continuas o aptas. "
+    "Las distancias son en línea recta y no acreditan trayectos ni accesos efectivos. "
+    "Un mayor riesgo relativo indica más riesgo en este modelo. Las notas no son comparables entre actividades."
 )
 
 
@@ -149,6 +151,7 @@ class ResumenActividad(BaseModel):
     n_puntuables: int
     n_aprobadas: int
     version_reglas: str
+    tipo_aprobacion: TipoAprobacion | None = None
 
 
 class ListaActividades(BaseModel):
@@ -177,6 +180,7 @@ class FilaResumen(BaseModel):
     atractivo_estado: str
     atractivo_confianza: float = 0.0
     cumple_minimos: str
+    criticos_sin_datos: list[str] = []
 
 
 class IndicadorComparado(BaseModel):
@@ -203,6 +207,7 @@ class RespuestaComparacion(BaseModel):
         "Riesgo y atractivo se muestran por separado: no hay nota única ni un municipio 'ganador'."
     )
     aviso_alcance: str = AVISO_ALCANCE
+    tipo_aprobacion: TipoAprobacion | None = None
 
 
 class FilaMapa(BaseModel):
@@ -222,6 +227,7 @@ class FilaMapa(BaseModel):
     atractivo_confianza: float = 0.0
     cumple_minimos: str
     apetito_estado: str | None = None
+    criticos_sin_datos: list[str] = []
 
 
 class FilaRanking(FilaMapa):
@@ -244,6 +250,7 @@ class RespuestaRanking(BaseModel):
         "Se ordena por una sola dimensión cada vez: riesgo y atractivo no se mezclan en una nota única."
     )
     aviso_alcance: str = AVISO_ALCANCE
+    tipo_aprobacion: TipoAprobacion | None = None
 
 
 class RespuestaMapa(BaseModel):
@@ -254,3 +261,4 @@ class RespuestaMapa(BaseModel):
     version_reglas: str
     reglas_provisionales: bool
     aviso_alcance: str = AVISO_ALCANCE
+    tipo_aprobacion: TipoAprobacion | None = None

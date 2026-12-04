@@ -78,7 +78,8 @@ class SiteWiseLoader:
                 indicadores.append(f"{nombre}: dato no disponible")
                 continue
             aproximado = " (aproximado)" if es_aproximado(estado, origen) else ""
-            indicadores.append(f"{nombre}: {self._fmt(numero, unidad, 3)}{aproximado}")
+            decimales = 0 if clave.endswith("_n") else 1 if unidad == " ha" else 3
+            indicadores.append(f"{nombre}: {self._fmt(numero, unidad, decimales)}{aproximado}")
         if not indicadores:
             return ""
         return "RIESGOS NATURALES: " + "; ".join(indicadores) + ".\n"

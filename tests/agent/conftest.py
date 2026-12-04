@@ -55,7 +55,7 @@ def analyzer_simulado():
 @pytest.fixture
 def supervisor_simulado():
     with patch("sitewise.agent.supervisor.Groq"):
-        supervisor = SiteWiseSupervisor(model_name="mock-model")
+        supervisor = SiteWiseSupervisor(model_name="openai/gpt-oss-20b")
         mock_client = MagicMock()
         supervisor.client = mock_client
     return supervisor, mock_client

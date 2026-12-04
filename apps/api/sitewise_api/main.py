@@ -10,7 +10,7 @@ from __future__ import annotations
 import threading
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, Path, Query, Request
+from fastapi import Depends, FastAPI, Path, Query, Request, Response
 from fastapi.middleware.gzip import GZipMiddleware
 
 from sitewise.db.repositorio import DatosNoDisponibles, RepositorioCSV
@@ -19,7 +19,13 @@ from sitewise.scoring.modelos import EstadoMinimo
 from sitewise.scoring.reglas import ErrorReglas, cargar_reglas
 
 from .apetito import AVISO_APETITO, ConsultaApetito, respuesta_apetito
-from .asistente import AsistenteWeb, PeticionAsistente, RespuestaAsistente
+from .asistente import (
+    AsistenteWeb,
+    PeticionAsistente,
+    PeticionInformeComparativoPDF,
+    PeticionInformePDF,
+    RespuestaAsistente,
+)
 from .config import Ajustes
 from .errores import ErrorApi, registrar_manejadores
 from .schemas import (
@@ -229,6 +235,26 @@ def crear_app(ajustes: Ajustes | None = None) -> FastAPI:
     @app.post("/asistente", response_model=RespuestaAsistente, tags=["asistente"])
     def consultar_asistente(peticion: PeticionAsistente, servicio: ServicioDep) -> RespuestaAsistente:
         return asistente.responder(peticion, servicio)
+
+    @app.post("/asistente/informe-pdf", tags=["asistente"])
+    def generar_informe_pdf(peticion: PeticionInformePDF, servicio: ServicioDep) -> Response:
+        pdf_bytes, nombre_fichero = asistente.generar_informe_pdf(peticion, servicio)
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f'attachment; filename="{nombre_fichero}"'},
+        )
+
+    @app.post("/asistente/comparar-pdf", tags=["asistente"])
+    def generar_informe_comparativo_pdf(
+        peticion: PeticionInformeComparativoPDF, servicio: ServicioDep
+    ) -> Response:
+        pdf_bytes, nombre_fichero = asistente.generar_informe_comparativo_pdf(peticion, servicio)
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f'attachment; filename="{nombre_fichero}"'},
+        )
 
     @app.get("/actividades/{actividad}/ranking", response_model=RespuestaRanking, tags=["actividades"])
     def ranking_actividad(

@@ -6,8 +6,8 @@ import ConfiguracionInversion from './ConfiguracionInversion'
 import { ConfiguracionApetito, DetalleApetito } from './ApetitoRiesgo'
 import { consultaApetito } from './apetito'
 import type { NivelesApetito, VistaApetito } from './apetito'
-import EvaluacionMunicipal from './EvaluacionMunicipal'
-import { preguntarAsistente, useApiSitewise, useFichaMunicipal } from './useApiSitewise'
+import EvaluacionMunicipal, { AvisoRevisionHumana } from './EvaluacionMunicipal'
+import { avisoReglas, estadosMinimos, preguntarAsistente, useApiSitewise, useFichaMunicipal } from './useApiSitewise'
 import type { ActividadesApi, ComparacionApi, EvaluacionApi, MapaActividadApi, RespuestaAsistente } from './useApiSitewise'
 import { adaptarFicha, formatearIndicador, useIndicadores } from './useIndicadores'
 import type { DatosIndicadores } from './useIndicadores'
@@ -51,8 +51,8 @@ const pestanas = [
 
 const indicadoresResumen = [
   ['suelo_industrial_cartografiado_ha', 'Suelo cartografiado'],
-  ['dist_recta_eje_autovia_km', 'Distancia a autovía'],
-  ['dist_recta_ttm_km', 'Distancia a terminal de mercancías'],
+  ['dist_recta_eje_autovia_km', 'Distancia en línea recta al eje de autovía'],
+  ['dist_recta_ttm_km', 'Distancia en línea recta a terminal de mercancías'],
 ]
 
 const diferencias: Record<string, { sentido: number; texto: string }> = {
@@ -73,6 +73,35 @@ function Icono({ nombre }: { nombre: keyof typeof iconos }) {
 
 function normalizar(texto: string) {
   return texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es').trim()
+}
+
+function nombreParaBusqueda(nombre: string) {
+  return normalizar(nombre).replace(/^(.+), (el|la|los|las|els|les|es|sa|a|o|as|os)$/, '$2 $1')
+}
+function municipiosEnPregunta(pregunta: string, municipios: Municipio[]) {
+  const frase = (texto: string) => ' ' + texto.toLocaleLowerCase('es')
+    .normalize('NFD').replace(/[\u0300-\u0302\u0304-\u036f]/g, '').normalize('NFC')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim() + ' '
+  const texto = frase(pregunta)
+  const coincidencias = municipios.flatMap((municipio) => {
+    const nombres = [frase(municipio.nombre)]
+    if (municipio.cod_ine === '11014') nombres.push(' conil ')
+    return nombres.flatMap((nombre) => {
+      if (nombre.length < 5) return []
+      const posiciones: { municipio: Municipio; inicio: number; fin: number }[] = []
+      for (let inicio = texto.indexOf(nombre); inicio >= 0; inicio = texto.indexOf(nombre, inicio + 1)) {
+        posiciones.push({ municipio, inicio, fin: inicio + nombre.length })
+      }
+      return posiciones
+    })
+  })
+  const identificados = coincidencias.filter(({ municipio, inicio, fin }) =>
+    !coincidencias.some((otra) =>
+      otra.inicio <= inicio && otra.fin >= fin &&
+      (otra.inicio < inicio || otra.fin > fin || otra.municipio.cod_ine !== municipio.cod_ine),
+    ),
+  )
+  return [...new Map(identificados.map(({ municipio }) => [municipio.cod_ine, municipio])).values()]
 }
 
 function ValorIndicador({ datos, codigo, id }: { datos: DatosIndicadores; codigo: string; id: string }) {
@@ -108,15 +137,21 @@ function PantallaSinMunicipios({ icono, titulo, descripcion, accion, onBuscar }:
 function App() {
   const { datos, municipios, error } = useMunicipios()
   const [seccion, setSeccion] = useState('Explorar')
+  const [provinciaBusqueda, setProvinciaBusqueda] = useState('')
   const [busqueda, setBusqueda] = useState('')
   const [preguntaAsistente, setPreguntaAsistente] = useState('')
   const [enviandoAsistente, setEnviandoAsistente] = useState(false)
   const [conversacionId, setConversacionId] = useState<string>()
   const [mensajesAsistente, setMensajesAsistente] = useState<MensajeAsistente[]>([])
   const [errorAsistente, setErrorAsistente] = useState('')
+  const [generandoPdf, setGenerandoPdf] = useState(false)
+  const [errorPdf, setErrorPdf] = useState('')
   const campoPreguntaAsistente = useRef<HTMLTextAreaElement>(null)
   const finalConversacion = useRef<HTMLDivElement>(null)
+  const cabeceraSiteWise = useRef<HTMLElement>(null)
+  const panelAsistente = useRef<HTMLDialogElement>(null)
   const [municipio, setMunicipio] = useState<Municipio | null>(null)
+  const [municipiosDelChat, setMunicipiosDelChat] = useState<string[]>([])
   const [comparados, setComparados] = useState<Municipio[]>([])
   const [aviso, setAviso] = useState('')
   const [capaId, setCapaId] = useState('base')
@@ -128,6 +163,11 @@ function App() {
     evento.preventDefault()
     const pregunta = preguntaAsistente.trim()
     if (!pregunta || enviandoAsistente) return
+    const mencionados = municipiosEnPregunta(pregunta, municipios)
+    const municipioConsultado = mencionados.length === 1 ? mencionados[0] : undefined
+    const codigosMencionados = mencionados.map(({ cod_ine }) => cod_ine)
+    if (codigosMencionados.length) setMunicipiosDelChat(codigosMencionados)
+    if (municipioConsultado) setMunicipio(municipioConsultado)
     const idPregunta = idMensaje()
     setEnviandoAsistente(true)
     setPreguntaAsistente('')
@@ -139,7 +179,8 @@ function App() {
       const resultado = await preguntarAsistente({
         conversacion_id: conversacionId,
         pregunta,
-        municipio: municipio?.cod_ine,
+        municipio: mencionados.length > 1 ? undefined : (municipioConsultado ?? municipio)?.cod_ine,
+        municipios_mencionados: codigosMencionados,
         comparados: comparados.map((item) => item.cod_ine),
         actividad: actividad || undefined,
         apetito: nivelesApetito,
@@ -159,12 +200,30 @@ function App() {
     }
   }
   function nuevaConversacion() {
+    setMunicipiosDelChat([])
     setConversacionId(undefined)
     setMensajesAsistente([])
     setPreguntaAsistente('')
     setErrorAsistente('')
     campoPreguntaAsistente.current?.focus()
   }
+  useEffect(() => {
+    const cabecera = cabeceraSiteWise.current
+    const panel = panelAsistente.current
+    if (!cabecera || !panel) return
+
+    function alinearPanel() {
+      if (!cabecera || !panel) return
+      const bordeCabecera = cabecera.getBoundingClientRect().bottom + window.scrollY
+      panel.style.setProperty('--borde-cabecera', bordeCabecera + 'px')
+    }
+
+    alinearPanel()
+    const observador = new ResizeObserver(alinearPanel)
+    observador.observe(cabecera)
+    return () => observador.disconnect()
+  }, [])
+
   useEffect(() => {
     finalConversacion.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
   }, [mensajesAsistente, enviandoAsistente])
@@ -201,11 +260,10 @@ function App() {
     seccion === 'Explorar' && capaMapa.dimension && actividad
       ? `/actividades/${encodeURIComponent(actividad)}/mapa` : null,
   )
-  const candidatosApi = useApiSitewise<RespuestaRanking>(
-    seccion === 'Explorar' && actividad
-      ? `/actividades/${encodeURIComponent(actividad)}/ranking?ordenar_por=atractivo&limite=3${consultaRiesgo ? '&' + consultaRiesgo : ''}`
-      : null,
-  )
+  const rutaCandidatos = seccion === 'Explorar' && actividad
+    ? `/actividades/${encodeURIComponent(actividad)}/ranking?ordenar_por=atractivo&limite=3${consultaRiesgo ? '&' + consultaRiesgo : ''}`
+    : null
+  const candidatosApi = useApiSitewise<RespuestaRanking>(rutaCandidatos)
   const filasMapa = mapaActividadApi.datos?.filas
   const puntuacionesMapa = useMemo(() => new Map(filasMapa?.map((fila) => [fila.cod_ine, fila])), [filasMapa])
   const { datos: tablaIndicadores, error: errorIndicadores } = useIndicadores(
@@ -225,9 +283,8 @@ function App() {
     Object.assign(datosComparados.indicadores, datos.indicadores)
     datosComparados.municipios[codigo] = datos.municipios[codigo] ?? {}
   })
-  const notaMunicipioMapa = notaDeMapa(
-    municipio ? puntuacionesMapa.get(municipio.cod_ine) : undefined, capaMapa.dimension,
-  )
+  const filaMunicipioMapa = municipio ? puntuacionesMapa.get(municipio.cod_ine) : undefined
+  const notaMunicipioMapa = notaDeMapa(filaMunicipioMapa, capaMapa.dimension)
   const resumen = useRef<HTMLElementTagNameMap['article']>(null)
   const contenido = useRef<HTMLElementTagNameMap['section']>(null)
   const campoBusqueda = useRef<HTMLInputElement>(null)
@@ -259,15 +316,22 @@ function App() {
     contenido.current?.focus()
   }
 
-  const textoBusqueda = normalizar(busqueda)
-  const hayBusqueda = textoBusqueda.length >= 2
-  const resultados = !hayBusqueda
-    ? []
-    : municipios
-        .filter((item) =>
-          normalizar(item.nombre + ' ' + item.provincia).includes(textoBusqueda),
-        )
-        .slice(0, 20)
+  const provincias = useMemo(() =>
+    [...new Set(municipios.map(({ provincia }) => provincia).filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b, 'es')),
+  [municipios])
+  const textoBusqueda = nombreParaBusqueda(busqueda)
+  const hayBusqueda = provinciaBusqueda !== '' || textoBusqueda.length >= 2
+  const resultados = useMemo(() => {
+    if (!hayBusqueda) return []
+    return municipios
+      .filter(({ provincia }) => !provinciaBusqueda || provincia === provinciaBusqueda)
+      .map((item) => ({ item, nombre: nombreParaBusqueda(item.nombre) }))
+      .filter(({ nombre }) => nombre.includes(textoBusqueda))
+      .sort((a, b) => Number(b.nombre === textoBusqueda) - Number(a.nombre === textoBusqueda)
+        || a.nombre.localeCompare(b.nombre, 'es'))
+      .map(({ item }) => item)
+  }, [hayBusqueda, municipios, provinciaBusqueda, textoBusqueda])
 
   function cambiarSeccion(nombre: string) {
     setSeccion(nombre)
@@ -293,6 +357,11 @@ function App() {
   }
 
   function restablecerMapa() {
+    setProvinciaBusqueda('')
+    setMunicipiosDelChat([])
+    setSector('')
+    cambiarActividad('')
+    setBusqueda('')
     setCapaId('base')
     setMunicipio(null)
     setReiniciosMapa((anterior) => anterior + 1)
@@ -319,7 +388,7 @@ function App() {
 
   return (
     <>
-      <header className="cabecera-sitewise">
+      <header className="cabecera-sitewise" ref={cabeceraSiteWise}>
         <div className="marca-sitewise">
           <Icono nombre="capas" />
           <h1>SiteWise</h1>
@@ -391,16 +460,14 @@ function App() {
                             ? 'No se pudo cargar esta capa.' : 'Cargando datos de la capa…'}</p>
                       )}
                       {capaMapa.dimension && mapaActividadApi.datos && (
-                        <p>Escala relativa de 0 a 100.
-                          {mapaActividadApi.datos.reglas_provisionales && ' Evaluación orientativa · Reglas provisionales.'}
-                        </p>
+                        <p>Escala relativa de 0 a 100. {avisoReglas(mapaActividadApi.datos.tipo_aprobacion, mapaActividadApi.datos.reglas_provisionales)}</p>
                       )}
                       {capaMapa.dimension && mapaActividadApi.datos && <p>{mapaActividadApi.datos.aviso_alcance}</p>}
                     </div>
                   )}
                 </div>
                 <MapaMunicipios key={reiniciosMapa} datos={datos} error={error} codigoSeleccionado={municipio?.cod_ine}
-                  capa={capaMapa} indicadores={tablaIndicadores} puntuaciones={puntuacionesMapa}
+                  codigosDelChat={municipiosDelChat} capa={capaMapa} indicadores={tablaIndicadores} puntuaciones={puntuacionesMapa}
                   candidatos={candidatosApi.datos?.filas}
                   onSeleccionar={previsualizar} />
               </div>
@@ -413,13 +480,19 @@ function App() {
                     comparacionLlena={comparados.length >= 3} />
                 )}
                 <search className="buscador">
-                  <label htmlFor="municipio">Buscar municipio o provincia</label>
+                  <label htmlFor="provincia-busqueda">Provincia</label>
+                  <select id="provincia-busqueda" value={provinciaBusqueda}
+                    onChange={(event) => setProvinciaBusqueda(event.target.value)}>
+                    <option value="">Todas las provincias</option>
+                    {provincias.map((provincia) => <option key={provincia}>{provincia}</option>)}
+                  </select>
+                  <label htmlFor="municipio">Buscar municipio</label>
                   <div className="campo-busqueda">
                     <Icono nombre="buscar" />
                     <input id="municipio" name="municipio" type="search" value={busqueda} ref={campoBusqueda}
                       onChange={(event) => setBusqueda(event.target.value)}
                       autoCorrect="off" autoCapitalize="none" spellCheck={false}
-                      placeholder="Buscar municipio o provincia…" />
+                      placeholder="Escribe el nombre del municipio…" />
                   </div>
 
                   {hayBusqueda && (
@@ -476,6 +549,12 @@ function App() {
                                   style: 'percent', maximumFractionDigits: 0,
                                 })}</span>
                               )}
+                              {filaMunicipioMapa?.cumple_minimos && (
+                                <span className="nota-indicador">Mínimos del modelo · {estadosMinimos[filaMunicipioMapa.cumple_minimos]}</span>
+                              )}
+                              {!!filaMunicipioMapa?.criticos_sin_datos?.length && (
+                                <span className="nota-indicador">Evidencia crítica pendiente: {filaMunicipioMapa.criticos_sin_datos.join(', ')}</span>
+                              )}
                             </dd>
                           </div>
                         )}
@@ -499,88 +578,7 @@ function App() {
                   </article>
                 )}
 
-                <details className="chatbot-sitewise">
-                  <summary className="titulo-desplegable">
-                    <Icono nombre="asistente" />
-                    Asistente SiteWise
-                    <span className="flecha-desplegable"><Icono nombre="desplegar" /></span>
-                  </summary>
-                  <form className="campo-asistente" onSubmit={enviarPregunta}>
-                    <div className="cabecera-chat">
-                      <p>{municipio ? `Municipio seleccionado: ${municipio.nombre}` : 'Sin municipio seleccionado'}</p>
-                      <button type="button" className="boton-nueva-conversacion" onClick={nuevaConversacion}
-                        disabled={enviandoAsistente || mensajesAsistente.length === 0}>
-                        Nueva conversación
-                      </button>
-                    </div>
-                    {mensajesAsistente.length > 0 && (
-                      <section className="historial-asistente" aria-label="Historial de conversación" aria-live="polite">
-                        {mensajesAsistente.map((mensaje) => (
-                          <article key={mensaje.id} className={`mensaje-chat mensaje-${mensaje.rol}`}>
-                            <strong>{mensaje.rol === 'usuario' ? 'Tú' : 'SiteWise'}</strong>
-                            {mensaje.rol === 'asistente' ? (
-                              <div className="contenido-respuesta-asistente">
-                                <Markdown remarkPlugins={[remarkGfm]} skipHtml disallowedElements={['img']}
-                                  components={{
-                                    table: ({ children }) => (
-                                      <div className="tabla-respuesta-asistente" role="region"
-                                        aria-label="Tabla de la respuesta" tabIndex={0}>
-                                        <table>{children}</table>
-                                      </div>
-                                    ),
-                                    th: ({ children }) => <th scope="col">{children}</th>,
-                                  }}>
-                                  {mensaje.contenido}
-                                </Markdown>
-                              </div>
-                            ) : <p>{mensaje.contenido}</p>}
-                            {mensaje.revision && (
-                              <small>{mensaje.revision.aviso ?? (mensaje.revision.aprobada
-                                ? 'Revisión factual completada.'
-                                : 'Respuesta con observaciones pendientes de revisión.')}</small>
-                            )}
-                          </article>
-                        ))}
-                        {enviandoAsistente && (
-                          <p className="mensaje-cargando" role="status">SiteWise está preparando la respuesta…</p>
-                        )}
-                        <div ref={finalConversacion} />
-                      </section>
-                    )}
-                    <label htmlFor="pregunta-asistente">Tu pregunta</label>
-                    <textarea id="pregunta-asistente" name="pregunta" rows={3} required maxLength={2000}
-                      ref={campoPreguntaAsistente}
-                      disabled={enviandoAsistente}
-                      value={preguntaAsistente} onChange={(evento) => setPreguntaAsistente(evento.target.value)}
-                      aria-describedby="estado-envio-asistente" />
-                    <p id="estado-envio-asistente">Al enviar la consulta y el contexto recuperado se procesan en Groq.</p>
-                    <button type="submit" disabled={!preguntaAsistente.trim() || enviandoAsistente}>Enviar</button>
-                    {enviandoAsistente && mensajesAsistente.length === 0 && <p role="status">Preparando la respuesta…</p>}
-                    {errorAsistente && <p role="alert">{errorAsistente}</p>}
-                  </form>
-                  <ul className="preguntas-asistente" role="list" aria-label="Preguntas de ejemplo">
-                    {[
-                      municipio
-                        ? `Si mi empresa necesita bastante agua, ¿qué tendría que comprobar antes de instalarme en ${municipio.nombre}?`
-                        : '¿Qué significa que un municipio no tenga suelo industrial en el catálogo?',
-                      comparados.length >= 2
-                        ? 'Entre los municipios que he añadido a Comparar, ¿qué diferencias deberían pesar más para mi actividad?'
-                        : !municipio && '¿Cómo puedo comparar dos municipios para mi actividad?',
-                      municipio
-                        ? `¿Qué municipios tienen un perfil territorial parecido al de ${municipio.nombre}?`
-                        : '¿Qué me dice el perfil territorial de un municipio?',
-                    ].filter((pregunta) => pregunta !== false).map((pregunta) => (
-                      <li key={pregunta}>
-                        <button type="button" disabled={enviandoAsistente} onClick={() => {
-                          setPreguntaAsistente(pregunta)
-                          campoPreguntaAsistente.current?.focus()
-                        }}>
-                          {pregunta}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </details>
+
               </div>
             </div>
           )}
@@ -675,15 +673,65 @@ function App() {
                 <section className="panel-actividad" aria-labelledby="titulo-evaluacion">
                   <h3 id="titulo-evaluacion">Evaluación por actividad</h3>
                   {selectorActividad('actividad-detalle')}
+                  {actividad && (
+                    <div className="acciones-informe-pdf">
+                      <button
+                        type="button"
+                        className="boton-secundario"
+                        disabled={generandoPdf}
+                        onClick={async () => {
+                          if (!municipio || !actividad || generandoPdf) return
+                          setGenerandoPdf(true)
+                          setErrorPdf('')
+                          try {
+                            const nivelesActivos = Object.fromEntries(
+                              Object.entries(nivelesApetito).filter(([, v]) => typeof v === 'number' && v > 0),
+                            )
+                            const cuerpo: Record<string, unknown> = {
+                              municipio: municipio.cod_ine,
+                              actividad,
+                            }
+                            if (Object.keys(nivelesActivos).length > 0) {
+                              cuerpo.apetito = nivelesActivos
+                            }
+                            const respuesta = await fetch('/api/asistente/informe-pdf', {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify(cuerpo),
+                            })
+                            if (!respuesta.ok) {
+                              const detalle = await respuesta.json().catch(() => null)
+                              throw new Error(detalle?.mensaje || `Error ${respuesta.status} al generar el PDF.`)
+                            }
+                            const blob = await respuesta.blob()
+                            const url = URL.createObjectURL(blob)
+                            const enlace = document.createElement('a')
+                            enlace.href = url
+                            enlace.download = `informe_${municipio.cod_ine}_${actividad}.pdf`
+                            document.body.appendChild(enlace)
+                            enlace.click()
+                            enlace.remove()
+                            URL.revokeObjectURL(url)
+                          } catch (err) {
+                            setErrorPdf(err instanceof Error ? err.message : 'No se pudo generar el informe PDF.')
+                          } finally {
+                            setGenerandoPdf(false)
+                          }
+                        }}
+                      >
+                        {generandoPdf ? 'Generando informe PDF…' : 'Generar informe PDF'}
+                      </button>
+                      {errorPdf && <p role="alert">{errorPdf}</p>}
+                    </div>
+                  )}
                   {evaluacionApi.estado === 'cargando' && <p role="status">Calculando evaluación…</p>}
                   {evaluacionApi.estado === 'error' && <p role="alert">No se pudo obtener la evaluación de este municipio.</p>}
                   {evaluacionApi.datos && (
                     <>
-                      {evaluacionApi.datos.evaluacion.reglas_provisionales && (
-                        <p className="aviso-reglas">Evaluación orientativa · Reglas provisionales</p>
-                      )}
+                      <p className="aviso-reglas">{avisoReglas(evaluacionApi.datos.evaluacion.tipo_aprobacion, evaluacionApi.datos.evaluacion.reglas_provisionales)}</p>
                       <EvaluacionMunicipal evaluacion={evaluacionApi.datos.evaluacion} datos={datosFicha} />
                       <p className="nota-actividad">{evaluacionApi.datos.aviso_alcance}</p>
+                      <AvisoRevisionHumana />
                     </>
                   )}
                 </section>
@@ -726,7 +774,7 @@ function App() {
                         ))}
                       </table>
                     </div>
-                    <p className="nota-pequena">Las distancias se miden en línea recta. El suelo cartografiado indica superficie industrial registrada en el catálogo.</p>
+                    <p className="nota-pequena">Las distancias son en línea recta. El suelo cartografiado es superficie municipal registrada y no acredita parcelas disponibles, continuas o aptas.</p>
                   </>
                 )}
               </article>
@@ -748,11 +796,63 @@ function App() {
                   <h2 id="titulo-comparar">Comparar municipios</h2>
                   <p>{comparados.length} de 3 municipios seleccionados</p>
                 </div>
-                {comparados.length < 3 && (
-                  <button type="button" className="boton-principal" onClick={() => cambiarSeccion('Explorar')}>
-                    Añadir otro municipio
-                  </button>
-                )}
+                <div className="acciones-comparar">
+                  {comparados.length >= 2 && actividad && (
+                    <button
+                      type="button"
+                      className="boton-secundario"
+                      disabled={generandoPdf}
+                      onClick={async () => {
+                        if (comparados.length < 2 || !actividad || generandoPdf) return
+                        setGenerandoPdf(true)
+                        setErrorPdf('')
+                        try {
+                          const nivelesActivos = Object.fromEntries(
+                            Object.entries(nivelesApetito).filter(([, v]) => typeof v === 'number' && v > 0),
+                          )
+                          const codigos = comparados.map((m) => m.cod_ine)
+                          const cuerpo: Record<string, unknown> = {
+                            municipios: codigos,
+                            actividad,
+                          }
+                          if (Object.keys(nivelesActivos).length > 0) {
+                            cuerpo.apetito = nivelesActivos
+                          }
+                          const respuesta = await fetch('/api/asistente/comparar-pdf', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(cuerpo),
+                          })
+                          if (!respuesta.ok) {
+                            const detalle = await respuesta.json().catch(() => null)
+                            throw new Error(detalle?.mensaje || `Error ${respuesta.status} al generar el PDF.`)
+                          }
+                          const blob = await respuesta.blob()
+                          const url = URL.createObjectURL(blob)
+                          const enlace = document.createElement('a')
+                          enlace.href = url
+                          enlace.download = `comparativa_${codigos.join('_')}_${actividad}.pdf`
+                          document.body.appendChild(enlace)
+                          enlace.click()
+                          enlace.remove()
+                          URL.revokeObjectURL(url)
+                        } catch (err) {
+                          setErrorPdf(err instanceof Error ? err.message : 'No se pudo generar el informe PDF.')
+                        } finally {
+                          setGenerandoPdf(false)
+                        }
+                      }}
+                    >
+                      {generandoPdf ? 'Generando comparativa PDF…' : 'Generar informe comparativo PDF'}
+                    </button>
+                  )}
+                  {comparados.length < 3 && (
+                    <button type="button" className="boton-principal" onClick={() => cambiarSeccion('Explorar')}>
+                      Añadir otro municipio
+                    </button>
+                  )}
+                </div>
+                {errorPdf && <p role="alert">{errorPdf}</p>}
               </div>
 
               {respaldoComparado && (
@@ -780,9 +880,7 @@ function App() {
                 {comparacionApi.estado === 'error' && <p role="alert">No se pudo obtener la comparación por actividad.</p>}
                 {comparacionApi.datos && (
                   <>
-                    {comparacionApi.datos.reglas_provisionales && (
-                      <p className="aviso-reglas">Evaluación orientativa · Reglas provisionales</p>
-                    )}
+                    <p className="aviso-reglas">{avisoReglas(comparacionApi.datos.tipo_aprobacion, comparacionApi.datos.reglas_provisionales)}</p>
                     <div className="evaluaciones-comparadas">
                       {comparacionApi.datos.evaluaciones.map(({ municipio: item, evaluacion }) => (
                         <section key={item.cod_ine}>
@@ -792,6 +890,7 @@ function App() {
                       ))}
                     </div>
                     <p className="nota-actividad">{comparacionApi.datos.aviso_comparacion} {comparacionApi.datos.aviso_alcance}</p>
+                    <AvisoRevisionHumana />
                   </>
                 )}
               </section>
@@ -886,6 +985,98 @@ function App() {
           )}
         </section>
       </main>
+      <button type="button" className="lanzador-asistente" popoverTarget="panel-asistente">
+        <img src="/avatar-sitewise.jpg" alt="" width={40} height={40} />
+        Asistente SiteWise
+      </button>
+      <dialog id="panel-asistente" ref={panelAsistente} className="chatbot-sitewise" popover="manual"
+        aria-labelledby="titulo-panel-asistente"
+        onKeyDown={(evento) => {
+          if (evento.key === 'Escape') evento.currentTarget.hidePopover()
+        }}>
+        <header className="titulo-panel-asistente">
+          <img src="/avatar-sitewise.jpg" alt="" width={40} height={40} />
+          <h2 id="titulo-panel-asistente">Asistente SiteWise</h2>
+          <button type="button" popoverTarget="panel-asistente" popoverTargetAction="hide"
+            aria-label="Minimizar asistente" autoFocus>−</button>
+        </header>
+      <form className="campo-asistente" onSubmit={enviarPregunta}>
+        <div className="cabecera-chat">
+          <p>{municipio ? `Municipio seleccionado: ${municipio.nombre}` : 'Sin municipio seleccionado'}</p>
+          <button type="button" className="boton-nueva-conversacion" onClick={nuevaConversacion}
+            disabled={enviandoAsistente || mensajesAsistente.length === 0}>
+            Nueva conversación
+          </button>
+        </div>
+        {mensajesAsistente.length > 0 && (
+          <section className="historial-asistente" aria-label="Historial de conversación" aria-live="polite">
+            {mensajesAsistente.map((mensaje) => (
+              <article key={mensaje.id} className={`mensaje-chat mensaje-${mensaje.rol}`}>
+                <strong>{mensaje.rol === 'usuario' ? 'Tú' : 'SiteWise'}</strong>
+                {mensaje.rol === 'asistente' ? (
+                  <div className="contenido-respuesta-asistente">
+                    <Markdown remarkPlugins={[remarkGfm]} skipHtml disallowedElements={['img']}
+                      components={{
+                        table: ({ children }) => (
+                          <div className="tabla-respuesta-asistente" role="region"
+                            aria-label="Tabla de la respuesta" tabIndex={0}>
+                            <table>{children}</table>
+                          </div>
+                        ),
+                        th: ({ children }) => <th scope="col">{children}</th>,
+                      }}>
+                      {mensaje.contenido}
+                    </Markdown>
+                  </div>
+                ) : <p>{mensaje.contenido}</p>}
+                {mensaje.rol === 'asistente' && <AvisoRevisionHumana />}
+                {mensaje.revision && (
+                  <small>{mensaje.revision.aviso ?? (mensaje.revision.aprobada
+                    ? 'Revisión factual completada.'
+                    : 'Respuesta con observaciones pendientes de revisión.')}</small>
+                )}
+              </article>
+            ))}
+            {enviandoAsistente && (
+              <p className="mensaje-cargando" role="status">SiteWise está preparando la respuesta…</p>
+            )}
+            <div ref={finalConversacion} />
+          </section>
+        )}
+        <label htmlFor="pregunta-asistente">Tu pregunta</label>
+        <textarea id="pregunta-asistente" name="pregunta" rows={3} required maxLength={2000}
+          ref={campoPreguntaAsistente}
+          disabled={enviandoAsistente}
+          value={preguntaAsistente} onChange={(evento) => setPreguntaAsistente(evento.target.value)}
+          aria-describedby="estado-envio-asistente" />
+        <p id="estado-envio-asistente">Al enviar la consulta y el contexto recuperado se procesan en Groq.</p>
+        <button type="submit" disabled={!preguntaAsistente.trim() || enviandoAsistente}>Enviar</button>
+        {enviandoAsistente && mensajesAsistente.length === 0 && <p role="status">Preparando la respuesta…</p>}
+        {errorAsistente && <p role="alert">{errorAsistente}</p>}
+      </form>
+      <ul className="preguntas-asistente" role="list" aria-label="Preguntas de ejemplo">
+        {[
+          municipio
+            ? `Si mi empresa necesita bastante agua, ¿qué tendría que comprobar antes de instalarme en ${municipio.nombre}?`
+            : '¿Qué significa que un municipio no tenga suelo industrial en el catálogo?',
+          comparados.length >= 2
+            ? 'Entre los municipios que he añadido a Comparar, ¿qué diferencias deberían pesar más para mi actividad?'
+            : !municipio && '¿Cómo puedo comparar dos municipios para mi actividad?',
+          municipio
+            ? `¿Qué municipios tienen un perfil territorial parecido al de ${municipio.nombre}?`
+            : '¿Qué me dice el perfil territorial de un municipio?',
+        ].filter((pregunta) => pregunta !== false).map((pregunta) => (
+          <li key={pregunta}>
+            <button type="button" disabled={enviandoAsistente} onClick={() => {
+              setPreguntaAsistente(pregunta)
+              campoPreguntaAsistente.current?.focus()
+            }}>
+              {pregunta}
+            </button>
+          </li>
+        ))}
+      </ul>
+      </dialog>
     </>
   )
 }

@@ -23,7 +23,7 @@ información útil.
    | Estado | Cuándo |
    |---|---|
    | `calculada` | Hay dato de todos los indicadores con peso (confianza = 1). |
-   | `calculada_parcial` | Falta alguno. El campo `motivo` lo indica ("nota provisional: solo hay dato para el 33 % del peso"). |
+   | `calculada_parcial` | Falta alguno. El campo `motivo` indica el porcentaje del peso cubierto. |
    | `no_evaluable` | No hay ningún dato utilizable. |
    | `sin_reglas` | La actividad no tiene reglas completas (peso y sentido) para esa dimensión. |
 
@@ -49,7 +49,7 @@ información útil.
 
 Una nota basada en un solo indicador puede parecer tan sólida como una completa.
 Para evitarlo, la API devuelve siempre `estado`, `confianza` y `motivo`, y la interfaz y el
-agente deben enseñarlos ("nota provisional") y no presentar la cifra sola.
+agente deben enseñar la cobertura junto con la nota parcial. La ampliación industrial incorpora un corte del 60 % por dimensión y una comprobación independiente de evidencia crítica. Los dos perfiles firmados conservan su política de cobertura. [Evaluación municipal de actividades industriales](actividades-industriales.md)
 
 ## Pendiente de decidir con el equipo
 
