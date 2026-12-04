@@ -110,3 +110,15 @@ Estructura el informe en Markdown con estas secciones:
 ## 4. Demografía, empleo y energía
 ## 5. Riesgos hídricos y naturales
 ## 6. Conclusiones y cautelas"""
+
+
+INFORME_COMPARATIVO_PROMPT_TEMPLATE = """Genera un informe técnico comparativo de emplazamiento entre los municipios con códigos INE {codigos_ine} orientado a la actividad '{actividad}'.
+Usa obligatoriamente tus herramientas para consultar la ficha municipal exacta (`consultar_municipio_ine`) y el scoring oficial (`consultar_scoring_sitewise`) de cada uno de los municipios para esa actividad{extra_apetito}.
+Recuerda evaluar riesgo y atractivo por separado para cada municipio (sin inventar una nota única ni un ganador absoluto).
+Estructura el informe en Markdown con estas secciones:
+## 1. Resumen ejecutivo comparativo
+## 2. Comparativa de riesgo, atractivo y requisitos mínimos
+## 3. Suelo industrial, logística y conectividad
+## 4. Demografía, empleo y energía
+## 5. Riesgos hídricos y naturales
+## 6. Conclusiones, ventajas relativas y cautelas"""
