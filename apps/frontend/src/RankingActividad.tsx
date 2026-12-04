@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { AvisoRevisionHumana } from './EvaluacionMunicipal'
 import { avisoReglas, estadosMinimos, useApiSitewise } from './useApiSitewise'
 import type { EstadoMinimo, FilaMapaApi, TipoAprobacion } from './useApiSitewise'
 import type { Municipio } from './municipiosEjemplo'
@@ -127,6 +128,7 @@ export default function RankingActividad({ actividad, consultaRiesgo, onVerFicha
       )}
       {comparacionLlena && <p className="nota-actividad">Ya hay tres municipios en Comparar. Quita uno para añadir otro.</p>}
       {ranking && <p className="nota-actividad">{ranking.aviso_alcance}</p>}
+      {ranking && <AvisoRevisionHumana />}
     </div>
   )
 }
