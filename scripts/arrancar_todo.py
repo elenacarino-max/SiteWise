@@ -8,6 +8,30 @@ Arranca el entorno completo de SiteWise en Docker:
 
 Uso desde la raíz del repositorio:
     python scripts/arrancar_todo.py
+
+    Configuración:
+- Asegúrate de tener Docker y Docker Compose instalados.
+- Crea un archivo `.env` en la raíz del repositorio basado en `.env.example`.
+- Define las siguientes variables en `.env`:
+  - `POSTGRES_PASSWORD`: Contraseña para la base de datos PostgreSQL.
+  - `SITEWISE_DATABASE_URL` (opcional): URL de la base de datos PostgreSQL. Si no se define, se usa CSV.
+  - `GROQ_API_KEY` (opcional): Clave de API para Groq. Necesaria para el Asistente IA.
+
+Opciones adicionales:
+- `--omitir-carga-bd`: Omite la carga de CSV en PostgreSQL.
+- `--sin-rag`: Omite la comprobación/indexación del RAG.
+- `--reindexar`: Fuerza la reconstrucción del índice vectorial en `data/interim/vector_db`.
+- `--instalar-deps`: Fuerza la instalación de `requirements.txt`.
+- `--build`: Reconstruye las imágenes Docker (`docker compose up -d --build`).
+
+Ejemplos de uso:
+- Iniciar todo sin opciones adicionales:
+    python scripts/arrancar_todo.py
+- Iniciar todo y forzar la instalación de dependencias:
+    python scripts/arrancar_todo.py --instalar-deps
+- Iniciar todo y reconstruir el índice RAG:
+    python scripts/arrancar_todo.py --reindexar
+
 """
 
 from __future__ import annotations

@@ -144,6 +144,8 @@ function App() {
   const [conversacionId, setConversacionId] = useState<string>()
   const [mensajesAsistente, setMensajesAsistente] = useState<MensajeAsistente[]>([])
   const [errorAsistente, setErrorAsistente] = useState('')
+  const [generandoPdf, setGenerandoPdf] = useState(false)
+  const [errorPdf, setErrorPdf] = useState('')
   const campoPreguntaAsistente = useRef<HTMLTextAreaElement>(null)
   const finalConversacion = useRef<HTMLDivElement>(null)
   const [municipio, setMunicipio] = useState<Municipio | null>(null)
@@ -734,6 +736,57 @@ function App() {
                 <section className="panel-actividad" aria-labelledby="titulo-evaluacion">
                   <h3 id="titulo-evaluacion">Evaluación por actividad</h3>
                   {selectorActividad('actividad-detalle')}
+                  {actividad && (
+                    <div className="acciones-informe-pdf">
+                      <button
+                        type="button"
+                        className="boton-secundario"
+                        disabled={generandoPdf}
+                        onClick={async () => {
+                          if (!municipio || !actividad || generandoPdf) return
+                          setGenerandoPdf(true)
+                          setErrorPdf('')
+                          try {
+                            const nivelesActivos = Object.fromEntries(
+                              Object.entries(nivelesApetito).filter(([, v]) => typeof v === 'number' && v > 0),
+                            )
+                            const cuerpo: Record<string, unknown> = {
+                              municipio: municipio.cod_ine,
+                              actividad,
+                            }
+                            if (Object.keys(nivelesActivos).length > 0) {
+                              cuerpo.apetito = nivelesActivos
+                            }
+                            const respuesta = await fetch('/api/asistente/informe-pdf', {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify(cuerpo),
+                            })
+                            if (!respuesta.ok) {
+                              const detalle = await respuesta.json().catch(() => null)
+                              throw new Error(detalle?.mensaje || `Error ${respuesta.status} al generar el PDF.`)
+                            }
+                            const blob = await respuesta.blob()
+                            const url = URL.createObjectURL(blob)
+                            const enlace = document.createElement('a')
+                            enlace.href = url
+                            enlace.download = `informe_${municipio.cod_ine}_${actividad}.pdf`
+                            document.body.appendChild(enlace)
+                            enlace.click()
+                            enlace.remove()
+                            URL.revokeObjectURL(url)
+                          } catch (err) {
+                            setErrorPdf(err instanceof Error ? err.message : 'No se pudo generar el informe PDF.')
+                          } finally {
+                            setGenerandoPdf(false)
+                          }
+                        }}
+                      >
+                        {generandoPdf ? 'Generando informe PDF…' : 'Generar informe PDF'}
+                      </button>
+                      {errorPdf && <p role="alert">{errorPdf}</p>}
+                    </div>
+                  )}
                   {evaluacionApi.estado === 'cargando' && <p role="status">Calculando evaluación…</p>}
                   {evaluacionApi.estado === 'error' && <p role="alert">No se pudo obtener la evaluación de este municipio.</p>}
                   {evaluacionApi.datos && (

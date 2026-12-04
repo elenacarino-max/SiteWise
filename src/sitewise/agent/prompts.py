@@ -99,3 +99,14 @@ SUPERVISOR_AUDIT_TEMPLATE = """Alcance de herramientas confirmado por SiteWise: 
 {agent_response}
 
 Emite tu dictamen de auditoría en JSON según el esquema exigido:"""
+
+
+INFORME_MUNICIPAL_PROMPT_TEMPLATE = """Genera un informe técnico completo de emplazamiento para el municipio con código INE {cod_ine} orientado a la actividad '{actividad}'.
+Usa obligatoriamente tus herramientas para consultar la ficha municipal exacta (`consultar_municipio_ine`) y el scoring oficial (`consultar_scoring_sitewise`) para esa actividad{extra_apetito}.
+Estructura el informe en Markdown con estas secciones:
+## 1. Resumen ejecutivo
+## 2. Evaluación de riesgo, atractivo y requisitos mínimos
+## 3. Suelo industrial, logística y conectividad
+## 4. Demografía, empleo y energía
+## 5. Riesgos hídricos y naturales
+## 6. Conclusiones y cautelas"""
