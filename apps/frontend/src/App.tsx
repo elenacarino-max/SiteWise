@@ -148,6 +148,8 @@ function App() {
   const [errorPdf, setErrorPdf] = useState('')
   const campoPreguntaAsistente = useRef<HTMLTextAreaElement>(null)
   const finalConversacion = useRef<HTMLDivElement>(null)
+  const cabeceraSiteWise = useRef<HTMLElement>(null)
+  const panelAsistente = useRef<HTMLDialogElement>(null)
   const [municipio, setMunicipio] = useState<Municipio | null>(null)
   const [municipiosDelChat, setMunicipiosDelChat] = useState<string[]>([])
   const [comparados, setComparados] = useState<Municipio[]>([])
@@ -205,6 +207,23 @@ function App() {
     setErrorAsistente('')
     campoPreguntaAsistente.current?.focus()
   }
+  useEffect(() => {
+    const cabecera = cabeceraSiteWise.current
+    const panel = panelAsistente.current
+    if (!cabecera || !panel) return
+
+    function alinearPanel() {
+      if (!cabecera || !panel) return
+      const bordeCabecera = cabecera.getBoundingClientRect().bottom + window.scrollY
+      panel.style.setProperty('--borde-cabecera', bordeCabecera + 'px')
+    }
+
+    alinearPanel()
+    const observador = new ResizeObserver(alinearPanel)
+    observador.observe(cabecera)
+    return () => observador.disconnect()
+  }, [])
+
   useEffect(() => {
     finalConversacion.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
   }, [mensajesAsistente, enviandoAsistente])
@@ -369,7 +388,7 @@ function App() {
 
   return (
     <>
-      <header className="cabecera-sitewise">
+      <header className="cabecera-sitewise" ref={cabeceraSiteWise}>
         <div className="marca-sitewise">
           <Icono nombre="capas" />
           <h1>SiteWise</h1>
@@ -559,89 +578,7 @@ function App() {
                   </article>
                 )}
 
-                <details className="chatbot-sitewise">
-                  <summary className="titulo-desplegable">
-                    <Icono nombre="asistente" />
-                    Asistente SiteWise
-                    <span className="flecha-desplegable"><Icono nombre="desplegar" /></span>
-                  </summary>
-                  <form className="campo-asistente" onSubmit={enviarPregunta}>
-                    <div className="cabecera-chat">
-                      <p>{municipio ? `Municipio seleccionado: ${municipio.nombre}` : 'Sin municipio seleccionado'}</p>
-                      <button type="button" className="boton-nueva-conversacion" onClick={nuevaConversacion}
-                        disabled={enviandoAsistente || mensajesAsistente.length === 0}>
-                        Nueva conversación
-                      </button>
-                    </div>
-                    {mensajesAsistente.length > 0 && (
-                      <section className="historial-asistente" aria-label="Historial de conversación" aria-live="polite">
-                        {mensajesAsistente.map((mensaje) => (
-                          <article key={mensaje.id} className={`mensaje-chat mensaje-${mensaje.rol}`}>
-                            <strong>{mensaje.rol === 'usuario' ? 'Tú' : 'SiteWise'}</strong>
-                            {mensaje.rol === 'asistente' ? (
-                              <div className="contenido-respuesta-asistente">
-                                <Markdown remarkPlugins={[remarkGfm]} skipHtml disallowedElements={['img']}
-                                  components={{
-                                    table: ({ children }) => (
-                                      <div className="tabla-respuesta-asistente" role="region"
-                                        aria-label="Tabla de la respuesta" tabIndex={0}>
-                                        <table>{children}</table>
-                                      </div>
-                                    ),
-                                    th: ({ children }) => <th scope="col">{children}</th>,
-                                  }}>
-                                  {mensaje.contenido}
-                                </Markdown>
-                              </div>
-                            ) : <p>{mensaje.contenido}</p>}
-                            {mensaje.rol === 'asistente' && <AvisoRevisionHumana />}
-                            {mensaje.revision && (
-                              <small>{mensaje.revision.aviso ?? (mensaje.revision.aprobada
-                                ? 'Revisión factual completada.'
-                                : 'Respuesta con observaciones pendientes de revisión.')}</small>
-                            )}
-                          </article>
-                        ))}
-                        {enviandoAsistente && (
-                          <p className="mensaje-cargando" role="status">SiteWise está preparando la respuesta…</p>
-                        )}
-                        <div ref={finalConversacion} />
-                      </section>
-                    )}
-                    <label htmlFor="pregunta-asistente">Tu pregunta</label>
-                    <textarea id="pregunta-asistente" name="pregunta" rows={3} required maxLength={2000}
-                      ref={campoPreguntaAsistente}
-                      disabled={enviandoAsistente}
-                      value={preguntaAsistente} onChange={(evento) => setPreguntaAsistente(evento.target.value)}
-                      aria-describedby="estado-envio-asistente" />
-                    <p id="estado-envio-asistente">Al enviar la consulta y el contexto recuperado se procesan en Groq.</p>
-                    <button type="submit" disabled={!preguntaAsistente.trim() || enviandoAsistente}>Enviar</button>
-                    {enviandoAsistente && mensajesAsistente.length === 0 && <p role="status">Preparando la respuesta…</p>}
-                    {errorAsistente && <p role="alert">{errorAsistente}</p>}
-                  </form>
-                  <ul className="preguntas-asistente" role="list" aria-label="Preguntas de ejemplo">
-                    {[
-                      municipio
-                        ? `Si mi empresa necesita bastante agua, ¿qué tendría que comprobar antes de instalarme en ${municipio.nombre}?`
-                        : '¿Qué significa que un municipio no tenga suelo industrial en el catálogo?',
-                      comparados.length >= 2
-                        ? 'Entre los municipios que he añadido a Comparar, ¿qué diferencias deberían pesar más para mi actividad?'
-                        : !municipio && '¿Cómo puedo comparar dos municipios para mi actividad?',
-                      municipio
-                        ? `¿Qué municipios tienen un perfil territorial parecido al de ${municipio.nombre}?`
-                        : '¿Qué me dice el perfil territorial de un municipio?',
-                    ].filter((pregunta) => pregunta !== false).map((pregunta) => (
-                      <li key={pregunta}>
-                        <button type="button" disabled={enviandoAsistente} onClick={() => {
-                          setPreguntaAsistente(pregunta)
-                          campoPreguntaAsistente.current?.focus()
-                        }}>
-                          {pregunta}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </details>
+
               </div>
             </div>
           )}
@@ -1048,6 +985,98 @@ function App() {
           )}
         </section>
       </main>
+      <button type="button" className="lanzador-asistente" popoverTarget="panel-asistente">
+        <img src="/avatar-sitewise.jpg" alt="" width={40} height={40} />
+        Asistente SiteWise
+      </button>
+      <dialog id="panel-asistente" ref={panelAsistente} className="chatbot-sitewise" popover="manual"
+        aria-labelledby="titulo-panel-asistente"
+        onKeyDown={(evento) => {
+          if (evento.key === 'Escape') evento.currentTarget.hidePopover()
+        }}>
+        <header className="titulo-panel-asistente">
+          <img src="/avatar-sitewise.jpg" alt="" width={40} height={40} />
+          <h2 id="titulo-panel-asistente">Asistente SiteWise</h2>
+          <button type="button" popoverTarget="panel-asistente" popoverTargetAction="hide"
+            aria-label="Minimizar asistente" autoFocus>−</button>
+        </header>
+      <form className="campo-asistente" onSubmit={enviarPregunta}>
+        <div className="cabecera-chat">
+          <p>{municipio ? `Municipio seleccionado: ${municipio.nombre}` : 'Sin municipio seleccionado'}</p>
+          <button type="button" className="boton-nueva-conversacion" onClick={nuevaConversacion}
+            disabled={enviandoAsistente || mensajesAsistente.length === 0}>
+            Nueva conversación
+          </button>
+        </div>
+        {mensajesAsistente.length > 0 && (
+          <section className="historial-asistente" aria-label="Historial de conversación" aria-live="polite">
+            {mensajesAsistente.map((mensaje) => (
+              <article key={mensaje.id} className={`mensaje-chat mensaje-${mensaje.rol}`}>
+                <strong>{mensaje.rol === 'usuario' ? 'Tú' : 'SiteWise'}</strong>
+                {mensaje.rol === 'asistente' ? (
+                  <div className="contenido-respuesta-asistente">
+                    <Markdown remarkPlugins={[remarkGfm]} skipHtml disallowedElements={['img']}
+                      components={{
+                        table: ({ children }) => (
+                          <div className="tabla-respuesta-asistente" role="region"
+                            aria-label="Tabla de la respuesta" tabIndex={0}>
+                            <table>{children}</table>
+                          </div>
+                        ),
+                        th: ({ children }) => <th scope="col">{children}</th>,
+                      }}>
+                      {mensaje.contenido}
+                    </Markdown>
+                  </div>
+                ) : <p>{mensaje.contenido}</p>}
+                {mensaje.rol === 'asistente' && <AvisoRevisionHumana />}
+                {mensaje.revision && (
+                  <small>{mensaje.revision.aviso ?? (mensaje.revision.aprobada
+                    ? 'Revisión factual completada.'
+                    : 'Respuesta con observaciones pendientes de revisión.')}</small>
+                )}
+              </article>
+            ))}
+            {enviandoAsistente && (
+              <p className="mensaje-cargando" role="status">SiteWise está preparando la respuesta…</p>
+            )}
+            <div ref={finalConversacion} />
+          </section>
+        )}
+        <label htmlFor="pregunta-asistente">Tu pregunta</label>
+        <textarea id="pregunta-asistente" name="pregunta" rows={3} required maxLength={2000}
+          ref={campoPreguntaAsistente}
+          disabled={enviandoAsistente}
+          value={preguntaAsistente} onChange={(evento) => setPreguntaAsistente(evento.target.value)}
+          aria-describedby="estado-envio-asistente" />
+        <p id="estado-envio-asistente">Al enviar la consulta y el contexto recuperado se procesan en Groq.</p>
+        <button type="submit" disabled={!preguntaAsistente.trim() || enviandoAsistente}>Enviar</button>
+        {enviandoAsistente && mensajesAsistente.length === 0 && <p role="status">Preparando la respuesta…</p>}
+        {errorAsistente && <p role="alert">{errorAsistente}</p>}
+      </form>
+      <ul className="preguntas-asistente" role="list" aria-label="Preguntas de ejemplo">
+        {[
+          municipio
+            ? `Si mi empresa necesita bastante agua, ¿qué tendría que comprobar antes de instalarme en ${municipio.nombre}?`
+            : '¿Qué significa que un municipio no tenga suelo industrial en el catálogo?',
+          comparados.length >= 2
+            ? 'Entre los municipios que he añadido a Comparar, ¿qué diferencias deberían pesar más para mi actividad?'
+            : !municipio && '¿Cómo puedo comparar dos municipios para mi actividad?',
+          municipio
+            ? `¿Qué municipios tienen un perfil territorial parecido al de ${municipio.nombre}?`
+            : '¿Qué me dice el perfil territorial de un municipio?',
+        ].filter((pregunta) => pregunta !== false).map((pregunta) => (
+          <li key={pregunta}>
+            <button type="button" disabled={enviandoAsistente} onClick={() => {
+              setPreguntaAsistente(pregunta)
+              campoPreguntaAsistente.current?.focus()
+            }}>
+              {pregunta}
+            </button>
+          </li>
+        ))}
+      </ul>
+      </dialog>
     </>
   )
 }
