@@ -589,11 +589,11 @@ class SiteWiseAnalyzer:
                     tools=self.tools_schema,
                     tool_choice="auto",
                     temperature=0.1,
-                    max_completion_tokens=LIMITE_SALIDA_ANALISTA,
+                    max_completion_tokens=getattr(self, "max_tokens_respuesta", LIMITE_SALIDA_ANALISTA),
                     **opciones,
                 )
                 comprobar_generacion(
-                    response, componente="analista", limite=LIMITE_SALIDA_ANALISTA,
+                    response, componente="analista", limite=getattr(self, "max_tokens_respuesta", LIMITE_SALIDA_ANALISTA),
                     admite_herramientas=bool(response.choices and response.choices[0].message.tool_calls),
                 )
             except Exception as e:
@@ -686,11 +686,11 @@ class SiteWiseAnalyzer:
                     model=self.model,
                     messages=_mensajes_para_modelo(messages),
                     temperature=0.1,
-                    max_completion_tokens=LIMITE_SALIDA_ANALISTA,
+                    max_completion_tokens=getattr(self, "max_tokens_respuesta", LIMITE_SALIDA_ANALISTA),
                     **opciones,
                 )
                 comprobar_generacion(
-                    final_response, componente="analista_cierre", limite=LIMITE_SALIDA_ANALISTA,
+                    final_response, componente="analista_cierre", limite=getattr(self, "max_tokens_respuesta", LIMITE_SALIDA_ANALISTA),
                 )
                 final_msg = final_response.choices[0].message
                 return self._anadir_cautelas_sectoriales(final_msg.content or ""), docs_unicos
