@@ -116,6 +116,7 @@ export async function preguntarAsistente(peticion: {
   conversacion_id?: string
   pregunta: string
   municipio?: string
+  municipios_mencionados: string[]
   comparados: string[]
   actividad?: string
   apetito: NivelesApetito

@@ -6,7 +6,7 @@ import ConfiguracionInversion from './ConfiguracionInversion'
 import { ConfiguracionApetito, DetalleApetito } from './ApetitoRiesgo'
 import { consultaApetito } from './apetito'
 import type { NivelesApetito, VistaApetito } from './apetito'
-import EvaluacionMunicipal from './EvaluacionMunicipal'
+import EvaluacionMunicipal, { AvisoRevisionHumana } from './EvaluacionMunicipal'
 import { avisoReglas, estadosMinimos, preguntarAsistente, useApiSitewise, useFichaMunicipal } from './useApiSitewise'
 import type { ActividadesApi, ComparacionApi, EvaluacionApi, MapaActividadApi, RespuestaAsistente } from './useApiSitewise'
 import { adaptarFicha, formatearIndicador, useIndicadores } from './useIndicadores'
@@ -78,6 +78,31 @@ function normalizar(texto: string) {
 function nombreParaBusqueda(nombre: string) {
   return normalizar(nombre).replace(/^(.+), (el|la|los|las|els|les|es|sa|a|o|as|os)$/, '$2 $1')
 }
+function municipiosEnPregunta(pregunta: string, municipios: Municipio[]) {
+  const frase = (texto: string) => ' ' + texto.toLocaleLowerCase('es')
+    .normalize('NFD').replace(/[\u0300-\u0302\u0304-\u036f]/g, '').normalize('NFC')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim() + ' '
+  const texto = frase(pregunta)
+  const coincidencias = municipios.flatMap((municipio) => {
+    const nombres = [frase(municipio.nombre)]
+    if (municipio.cod_ine === '11014') nombres.push(' conil ')
+    return nombres.flatMap((nombre) => {
+      if (nombre.length < 5) return []
+      const posiciones: { municipio: Municipio; inicio: number; fin: number }[] = []
+      for (let inicio = texto.indexOf(nombre); inicio >= 0; inicio = texto.indexOf(nombre, inicio + 1)) {
+        posiciones.push({ municipio, inicio, fin: inicio + nombre.length })
+      }
+      return posiciones
+    })
+  })
+  const identificados = coincidencias.filter(({ municipio, inicio, fin }) =>
+    !coincidencias.some((otra) =>
+      otra.inicio <= inicio && otra.fin >= fin &&
+      (otra.inicio < inicio || otra.fin > fin || otra.municipio.cod_ine !== municipio.cod_ine),
+    ),
+  )
+  return [...new Map(identificados.map(({ municipio }) => [municipio.cod_ine, municipio])).values()]
+}
 
 function ValorIndicador({ datos, codigo, id }: { datos: DatosIndicadores; codigo: string; id: string }) {
   const { texto, nota } = formatearIndicador(datos, codigo, id)
@@ -112,6 +137,7 @@ function PantallaSinMunicipios({ icono, titulo, descripcion, accion, onBuscar }:
 function App() {
   const { datos, municipios, error } = useMunicipios()
   const [seccion, setSeccion] = useState('Explorar')
+  const [provinciaBusqueda, setProvinciaBusqueda] = useState('')
   const [busqueda, setBusqueda] = useState('')
   const [preguntaAsistente, setPreguntaAsistente] = useState('')
   const [enviandoAsistente, setEnviandoAsistente] = useState(false)
@@ -121,6 +147,7 @@ function App() {
   const campoPreguntaAsistente = useRef<HTMLTextAreaElement>(null)
   const finalConversacion = useRef<HTMLDivElement>(null)
   const [municipio, setMunicipio] = useState<Municipio | null>(null)
+  const [municipiosDelChat, setMunicipiosDelChat] = useState<string[]>([])
   const [comparados, setComparados] = useState<Municipio[]>([])
   const [aviso, setAviso] = useState('')
   const [capaId, setCapaId] = useState('base')
@@ -132,6 +159,11 @@ function App() {
     evento.preventDefault()
     const pregunta = preguntaAsistente.trim()
     if (!pregunta || enviandoAsistente) return
+    const mencionados = municipiosEnPregunta(pregunta, municipios)
+    const municipioConsultado = mencionados.length === 1 ? mencionados[0] : undefined
+    const codigosMencionados = mencionados.map(({ cod_ine }) => cod_ine)
+    if (codigosMencionados.length) setMunicipiosDelChat(codigosMencionados)
+    if (municipioConsultado) setMunicipio(municipioConsultado)
     const idPregunta = idMensaje()
     setEnviandoAsistente(true)
     setPreguntaAsistente('')
@@ -143,7 +175,8 @@ function App() {
       const resultado = await preguntarAsistente({
         conversacion_id: conversacionId,
         pregunta,
-        municipio: municipio?.cod_ine,
+        municipio: mencionados.length > 1 ? undefined : (municipioConsultado ?? municipio)?.cod_ine,
+        municipios_mencionados: codigosMencionados,
         comparados: comparados.map((item) => item.cod_ine),
         actividad: actividad || undefined,
         apetito: nivelesApetito,
@@ -163,6 +196,7 @@ function App() {
     }
   }
   function nuevaConversacion() {
+    setMunicipiosDelChat([])
     setConversacionId(undefined)
     setMensajesAsistente([])
     setPreguntaAsistente('')
@@ -205,11 +239,10 @@ function App() {
     seccion === 'Explorar' && capaMapa.dimension && actividad
       ? `/actividades/${encodeURIComponent(actividad)}/mapa` : null,
   )
-  const candidatosApi = useApiSitewise<RespuestaRanking>(
-    seccion === 'Explorar' && actividad
-      ? `/actividades/${encodeURIComponent(actividad)}/ranking?ordenar_por=atractivo&limite=3${consultaRiesgo ? '&' + consultaRiesgo : ''}`
-      : null,
-  )
+  const rutaCandidatos = seccion === 'Explorar' && actividad
+    ? `/actividades/${encodeURIComponent(actividad)}/ranking?ordenar_por=atractivo&limite=3${consultaRiesgo ? '&' + consultaRiesgo : ''}`
+    : null
+  const candidatosApi = useApiSitewise<RespuestaRanking>(rutaCandidatos)
   const filasMapa = mapaActividadApi.datos?.filas
   const puntuacionesMapa = useMemo(() => new Map(filasMapa?.map((fila) => [fila.cod_ine, fila])), [filasMapa])
   const { datos: tablaIndicadores, error: errorIndicadores } = useIndicadores(
@@ -262,15 +295,22 @@ function App() {
     contenido.current?.focus()
   }
 
+  const provincias = useMemo(() =>
+    [...new Set(municipios.map(({ provincia }) => provincia).filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b, 'es')),
+  [municipios])
   const textoBusqueda = nombreParaBusqueda(busqueda)
-  const hayBusqueda = textoBusqueda.length >= 2
-  const resultados = !hayBusqueda
-    ? []
-    : municipios
-        .filter((item) =>
-          `${nombreParaBusqueda(item.nombre)} ${normalizar(item.provincia)}`.includes(textoBusqueda),
-        )
-        .slice(0, 20)
+  const hayBusqueda = provinciaBusqueda !== '' || textoBusqueda.length >= 2
+  const resultados = useMemo(() => {
+    if (!hayBusqueda) return []
+    return municipios
+      .filter(({ provincia }) => !provinciaBusqueda || provincia === provinciaBusqueda)
+      .map((item) => ({ item, nombre: nombreParaBusqueda(item.nombre) }))
+      .filter(({ nombre }) => nombre.includes(textoBusqueda))
+      .sort((a, b) => Number(b.nombre === textoBusqueda) - Number(a.nombre === textoBusqueda)
+        || a.nombre.localeCompare(b.nombre, 'es'))
+      .map(({ item }) => item)
+  }, [hayBusqueda, municipios, provinciaBusqueda, textoBusqueda])
 
   function cambiarSeccion(nombre: string) {
     setSeccion(nombre)
@@ -296,6 +336,11 @@ function App() {
   }
 
   function restablecerMapa() {
+    setProvinciaBusqueda('')
+    setMunicipiosDelChat([])
+    setSector('')
+    cambiarActividad('')
+    setBusqueda('')
     setCapaId('base')
     setMunicipio(null)
     setReiniciosMapa((anterior) => anterior + 1)
@@ -401,7 +446,7 @@ function App() {
                   )}
                 </div>
                 <MapaMunicipios key={reiniciosMapa} datos={datos} error={error} codigoSeleccionado={municipio?.cod_ine}
-                  capa={capaMapa} indicadores={tablaIndicadores} puntuaciones={puntuacionesMapa}
+                  codigosDelChat={municipiosDelChat} capa={capaMapa} indicadores={tablaIndicadores} puntuaciones={puntuacionesMapa}
                   candidatos={candidatosApi.datos?.filas}
                   onSeleccionar={previsualizar} />
               </div>
@@ -414,13 +459,19 @@ function App() {
                     comparacionLlena={comparados.length >= 3} />
                 )}
                 <search className="buscador">
-                  <label htmlFor="municipio">Buscar municipio o provincia</label>
+                  <label htmlFor="provincia-busqueda">Provincia</label>
+                  <select id="provincia-busqueda" value={provinciaBusqueda}
+                    onChange={(event) => setProvinciaBusqueda(event.target.value)}>
+                    <option value="">Todas las provincias</option>
+                    {provincias.map((provincia) => <option key={provincia}>{provincia}</option>)}
+                  </select>
+                  <label htmlFor="municipio">Buscar municipio</label>
                   <div className="campo-busqueda">
                     <Icono nombre="buscar" />
                     <input id="municipio" name="municipio" type="search" value={busqueda} ref={campoBusqueda}
                       onChange={(event) => setBusqueda(event.target.value)}
                       autoCorrect="off" autoCapitalize="none" spellCheck={false}
-                      placeholder="Buscar municipio o provincia…" />
+                      placeholder="Escribe el nombre del municipio…" />
                   </div>
 
                   {hayBusqueda && (
@@ -541,6 +592,7 @@ function App() {
                                 </Markdown>
                               </div>
                             ) : <p>{mensaje.contenido}</p>}
+                            {mensaje.rol === 'asistente' && <AvisoRevisionHumana />}
                             {mensaje.revision && (
                               <small>{mensaje.revision.aviso ?? (mensaje.revision.aprobada
                                 ? 'Revisión factual completada.'
@@ -689,6 +741,7 @@ function App() {
                       <p className="aviso-reglas">{avisoReglas(evaluacionApi.datos.evaluacion.tipo_aprobacion, evaluacionApi.datos.evaluacion.reglas_provisionales)}</p>
                       <EvaluacionMunicipal evaluacion={evaluacionApi.datos.evaluacion} datos={datosFicha} />
                       <p className="nota-actividad">{evaluacionApi.datos.aviso_alcance}</p>
+                      <AvisoRevisionHumana />
                     </>
                   )}
                 </section>
@@ -795,6 +848,7 @@ function App() {
                       ))}
                     </div>
                     <p className="nota-actividad">{comparacionApi.datos.aviso_comparacion} {comparacionApi.datos.aviso_alcance}</p>
+                    <AvisoRevisionHumana />
                   </>
                 )}
               </section>

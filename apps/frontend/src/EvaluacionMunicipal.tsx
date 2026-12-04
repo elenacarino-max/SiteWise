@@ -20,6 +20,14 @@ function NotaEvaluada({ titulo, nota }: { titulo: string; nota: Nota }) {
   )
 }
 
+export function AvisoRevisionHumana() {
+  return (
+    <p className="nota-actividad">
+      La evaluación es orientativa y requiere revisión humana antes de tomar una decisión de inversión.
+    </p>
+  )
+}
+
 export default function EvaluacionMunicipal({ evaluacion, datos }: {
   evaluacion: Evaluacion
   datos: DatosIndicadores | null
