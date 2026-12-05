@@ -39,6 +39,7 @@ const iconos = {
   ficha: <><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M9 8h6M9 12h6M9 16h4" /></>,
   comparar: <><rect x="3" y="8" width="13" height="13" rx="2" /><path d="M8 8V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-3" /></>,
   buscar: <><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4 4" /></>,
+  restablecer: <><path d="M3 11a9 9 0 1 1 2.5 7M3 4v7h7" /></>,
   asistente: <path d="M21 15a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-1-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z" />,
 }
 
@@ -147,7 +148,8 @@ function App() {
   const [generandoPdf, setGenerandoPdf] = useState(false)
   const [errorPdf, setErrorPdf] = useState('')
   const campoPreguntaAsistente = useRef<HTMLTextAreaElement>(null)
-  const finalConversacion = useRef<HTMLDivElement>(null)
+  const historialAsistente = useRef<HTMLElement>(null)
+  const tieneRespuestaAsistente = mensajesAsistente.some((mensaje) => mensaje.rol === 'asistente')
   const cabeceraSiteWise = useRef<HTMLElement>(null)
   const panelAsistente = useRef<HTMLDialogElement>(null)
   const [municipio, setMunicipio] = useState<Municipio | null>(null)
@@ -225,7 +227,16 @@ function App() {
   }, [])
 
   useEffect(() => {
-    finalConversacion.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    const historial = historialAsistente.current
+    if (!historial) return
+    const ultimo = mensajesAsistente[mensajesAsistente.length - 1]
+    const respuesta = ultimo?.rol === 'asistente' && !enviandoAsistente
+      ? historial.querySelector<HTMLElement>('.mensaje-asistente:last-of-type')
+      : null
+    const top = respuesta
+      ? historial.scrollTop + respuesta.getBoundingClientRect().top - historial.getBoundingClientRect().top - 10
+      : historial.scrollHeight
+    historial.scrollTo({ top, behavior: 'instant' })
   }, [mensajesAsistente, enviandoAsistente])
   const [vistaApetito, setVistaApetito] = useState<VistaApetito>('compatibles')
   const consultaRiesgo = consultaApetito(nivelesApetito, vistaApetito)
@@ -419,7 +430,8 @@ function App() {
         <section ref={contenido} tabIndex={-1}>
           <p className="estado-accion" role="status">{aviso}</p>
 
-          <section className="panel-inversion" aria-label="Configuración de inversión" hidden={seccion !== 'Explorar'}>
+          <section className="panel-inversion" aria-labelledby="titulo-inversion-explorar" hidden={seccion !== 'Explorar'}>
+            <h2 className="titulo-inversion-explorar" id="titulo-inversion-explorar"><Icono nombre="inversion" /> Configuración de inversión</h2>
             {selectorActividad('actividad-explorar')}
             {actividad ? (
               <ConfiguracionApetito key={actividad} id="apetito-explorar" actividad={actividad}
@@ -442,7 +454,7 @@ function App() {
                     <select id="capa-mapa" value={capaId} onChange={(evento) => setCapaId(evento.target.value)}>
                       {capasMapa.map((capa) => <option key={capa.id} value={capa.id}>{capa.nombre}</option>)}
                     </select>
-                    <button type="button" onClick={restablecerMapa}>Restablecer mapa</button>
+                    <button className="boton-restablecer-mapa" type="button" onClick={restablecerMapa}><Icono nombre="restablecer" /> Restablecer mapa</button>
                   </div>
                   {capaMapa.tramos && (
                     <div className="leyenda-mapa" aria-live="polite">
@@ -479,7 +491,8 @@ function App() {
                     onVerFicha={seleccionar} onComparar={agregar} estaGuardado={estaGuardado}
                     comparacionLlena={comparados.length >= 3} />
                 )}
-                <search className="buscador">
+                <search className="buscador" aria-labelledby="titulo-buscador-explorar">
+                  <h2 className="titulo-buscador-explorar" id="titulo-buscador-explorar"><Icono nombre="pin" /> Buscar ubicación</h2>
                   <label htmlFor="provincia-busqueda">Provincia</label>
                   <select id="provincia-busqueda" value={provinciaBusqueda}
                     onChange={(event) => setProvinciaBusqueda(event.target.value)}>
@@ -861,7 +874,7 @@ function App() {
                     errorIndicadores ? 'No se pudieron obtener los indicadores de algunos municipios.' : 'Cargando la copia local de los indicadores…'}
                 </p>
               )}
-              <ul className="municipios-comparados" aria-label="Municipios seleccionados">
+              <ul className="municipios-comparados seleccion-comparacion" aria-label="Municipios seleccionados">
                 {comparados.map((item) => (
                   <li key={item.cod_ine}>
                     <div><strong>{item.nombre}</strong><span>{item.provincia}</span></div>
@@ -990,6 +1003,7 @@ function App() {
         Asistente SiteWise
       </button>
       <dialog id="panel-asistente" ref={panelAsistente} className="chatbot-sitewise" popover="manual"
+        data-con-respuesta={tieneRespuestaAsistente}
         aria-labelledby="titulo-panel-asistente"
         onKeyDown={(evento) => {
           if (evento.key === 'Escape') evento.currentTarget.hidePopover()
@@ -1009,7 +1023,7 @@ function App() {
           </button>
         </div>
         {mensajesAsistente.length > 0 && (
-          <section className="historial-asistente" aria-label="Historial de conversación" aria-live="polite">
+          <section ref={historialAsistente} className="historial-asistente" aria-label="Historial de conversación" aria-live="polite">
             {mensajesAsistente.map((mensaje) => (
               <article key={mensaje.id} className={`mensaje-chat mensaje-${mensaje.rol}`}>
                 <strong>{mensaje.rol === 'usuario' ? 'Tú' : 'SiteWise'}</strong>
@@ -1040,21 +1054,24 @@ function App() {
             {enviandoAsistente && (
               <p className="mensaje-cargando" role="status">SiteWise está preparando la respuesta…</p>
             )}
-            <div ref={finalConversacion} />
           </section>
         )}
-        <label htmlFor="pregunta-asistente">Tu pregunta</label>
-        <textarea id="pregunta-asistente" name="pregunta" rows={3} required maxLength={2000}
-          ref={campoPreguntaAsistente}
-          disabled={enviandoAsistente}
-          value={preguntaAsistente} onChange={(evento) => setPreguntaAsistente(evento.target.value)}
-          aria-describedby="estado-envio-asistente" />
-        <p id="estado-envio-asistente">Al enviar la consulta y el contexto recuperado se procesan en Groq.</p>
-        <button type="submit" disabled={!preguntaAsistente.trim() || enviandoAsistente}>Enviar</button>
+        <div className="compositor-asistente">
+          <label htmlFor="pregunta-asistente">Tu pregunta</label>
+          <textarea id="pregunta-asistente" name="pregunta" rows={tieneRespuestaAsistente ? 2 : 3} required maxLength={2000}
+            ref={campoPreguntaAsistente}
+            disabled={enviandoAsistente}
+            value={preguntaAsistente} onChange={(evento) => setPreguntaAsistente(evento.target.value)}
+            aria-describedby="estado-envio-asistente" />
+          <p id="estado-envio-asistente">Al enviar la consulta y el contexto recuperado se procesan en Groq.</p>
+          <button type="submit" disabled={!preguntaAsistente.trim() || enviandoAsistente}>Enviar</button>
+        </div>
         {enviandoAsistente && mensajesAsistente.length === 0 && <p role="status">Preparando la respuesta…</p>}
         {errorAsistente && <p role="alert">{errorAsistente}</p>}
       </form>
-      <ul className="preguntas-asistente" role="list" aria-label="Preguntas de ejemplo">
+      <details className="ejemplos-asistente" open={!tieneRespuestaAsistente}>
+        <summary>Preguntas de ejemplo</summary>
+        <ul className="preguntas-asistente" role="list" aria-label="Preguntas de ejemplo">
         {[
           municipio
             ? `Si mi empresa necesita bastante agua, ¿qué tendría que comprobar antes de instalarme en ${municipio.nombre}?`
@@ -1075,7 +1092,8 @@ function App() {
             </button>
           </li>
         ))}
-      </ul>
+        </ul>
+      </details>
       </dialog>
     </>
   )

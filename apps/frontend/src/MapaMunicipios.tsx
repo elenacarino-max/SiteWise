@@ -306,6 +306,10 @@ export default function MapaMunicipios({ datos, error, codigoSeleccionado, codig
         </MapContainer>
 
         <button type="button" className="mapa-vista-general" onClick={volverAVistaGeneral}>
+          <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
           Vista general
         </button>
 
