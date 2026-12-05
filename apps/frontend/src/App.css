@@ -1105,31 +1105,41 @@ dialog.chatbot-sitewise[data-con-respuesta="true"] .compositor-asistente p { gri
 
 .estado-vacio {
   display: grid;
-  justify-items: center;
-  gap: 12px;
-  max-inline-size: 560px;
-  margin: clamp(24px, 8dvh, 88px) auto 0;
-  padding: clamp(24px, 5vw, 48px);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr);
+  align-items: center;
+  gap: clamp(24px, 4vw, 64px);
+  max-inline-size: 1060px;
+  margin: clamp(24px, 6dvh, 64px) auto 0;
+  padding: clamp(24px, 4vw, 52px);
   border: 1px solid var(--border);
+  border-inline-start: 5px solid var(--accent);
   border-radius: 16px;
-  background: var(--surface);
-  text-align: center;
+  background: linear-gradient(120deg, var(--surface) 48%, #edf4fc);
+  box-shadow: 0 12px 32px rgb(23 53 89 / 6%);
 }
 
-.icono-estado-vacio {
+.estado-vacio-contenido {
   display: grid;
-  place-items: center;
-  inline-size: 56px;
-  block-size: 56px;
-  border-radius: 12px;
+  justify-items: start;
+  gap: 14px;
+  min-inline-size: 0;
+}
+
+.estado-vacio-etiqueta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
   color: var(--accent);
-  background: var(--surface-raised);
-  font-size: 1.4rem;
+  background: #e5effb;
+  font-size: 0.875rem;
+  font-weight: 700;
 }
 
 .estado-vacio h2 {
   margin: 0;
-  font-size: clamp(1.4rem, 3vw, 1.9rem);
+  font-size: clamp(1.65rem, 3vw, 2.45rem);
   line-height: 1.2;
   overflow-wrap: break-word;
   min-inline-size: 0;
@@ -1137,8 +1147,71 @@ dialog.chatbot-sitewise[data-con-respuesta="true"] .compositor-asistente p { gri
 
 .estado-vacio p {
   margin: 0;
-  max-inline-size: 34ch;
+  max-inline-size: 52ch;
   color: var(--text-secondary);
+}
+
+.estado-vacio ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-weight: 600;
+}
+
+.estado-vacio li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.estado-vacio li::before {
+  content: '';
+  flex: none;
+  inline-size: 7px;
+  block-size: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.ilustracion-inicio {
+  display: block;
+  inline-size: 100%;
+  max-inline-size: 440px;
+  height: auto;
+  justify-self: center;
+}
+
+.estado-vacio-comparar {
+  border-inline-start-color: #176b66;
+  background: linear-gradient(120deg, var(--surface) 48%, #eaf5f3);
+}
+
+.estado-vacio-comparar .estado-vacio-etiqueta {
+  color: #176b66;
+  background: #e0f0ed;
+}
+
+.estado-vacio-ranking {
+  max-inline-size: none;
+  margin-block-start: 24px;
+  border-inline-start-color: #826334;
+  background: linear-gradient(120deg, var(--surface) 48%, #f5f0e5);
+}
+
+.estado-vacio-ranking .estado-vacio-etiqueta {
+  color: #684b22;
+  background: #f3ead9;
+}
+
+@media (max-width: 700px) {
+  .estado-vacio {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ilustracion-inicio {
+    max-inline-size: 320px;
+  }
 }
 
 .estado-vacio button {
@@ -1534,6 +1607,70 @@ dialog.chatbot-sitewise[data-con-respuesta="true"] .compositor-asistente p { gri
 .ranking-actividad {
   margin-block-start: 16px;
 }
+
+.cabecera-ranking-configuracion {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: clip;
+  background: var(--surface);
+  box-shadow: 0 8px 24px rgb(23 53 89 / 5%);
+}
+
+.cabecera-ranking-titulo {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: clamp(16px, 2.5vw, 28px);
+  background: linear-gradient(110deg, #1d416e, #235fa6);
+  color: #fff;
+}
+
+.cabecera-ranking-icono {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 56px;
+  block-size: 56px;
+  border: 1px solid rgb(255 255 255 / 45%);
+  border-radius: 13px;
+  background: rgb(255 255 255 / 12%);
+  font-size: 1.65rem;
+}
+
+.cabecera-ranking-titulo h2 {
+  margin: 0;
+  font-size: clamp(1.5rem, 3vw, 2.25rem);
+  line-height: 1.2;
+}
+
+.cabecera-ranking-titulo p { margin: 4px 0 0; color: #ecf4ff; }
+
+.cabecera-ranking-filtros {
+  padding: clamp(16px, 2.5vw, 24px);
+  background: linear-gradient(100deg, #fff, #f8f3e9);
+}
+
+.cabecera-ranking-filtros h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 1rem;
+  color: #684b22;
+}
+
+.cabecera-ranking-filtros select {
+  border-inline-start: 3px solid #826334;
+  border-radius: 6px;
+  font-weight: 600;
+}
+
+.cabecera-ranking-filtros select:disabled {
+  border-inline-start-color: var(--border-control);
+  font-weight: 400;
+}
+
+.cabecera-ranking-filtros .tolerancia-ubicacion { margin-block-start: 12px; }
 
 .tabla-ranking th,
 .tabla-ranking td {

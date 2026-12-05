@@ -115,22 +115,75 @@ function ValorIndicador({ datos, codigo, id }: { datos: DatosIndicadores; codigo
   )
 }
 
+function IlustracionInicio({ tipo }: { tipo: 'ficha' | 'comparar' | 'ranking' }) {
+  return (
+    <svg className="ilustracion-inicio" viewBox="0 0 360 240" fill="none" aria-hidden="true">
+      <rect x="12" y="12" width="336" height="216" rx="24" fill="#dceafa" />
+      <circle cx="300" cy="42" r="58" fill="#c4dbf4" />
+      <path d="M20 194 108 112 205 194M79 224 220 92 340 207M17 86 103 20M145 228 345 38" stroke="#b6cce3" strokeWidth="1.5" strokeDasharray="5 8" />
+      {tipo === 'ficha' ? (
+        <>
+          <rect x="94" y="35" width="172" height="172" rx="13" fill="white" stroke="#8eafd2" strokeWidth="2" />
+          <rect x="111" y="52" width="138" height="47" rx="6" fill="#e5effb" />
+          <path d="M133 60c-8 0-14 6-14 14 0 10 14 20 14 20s14-10 14-20c0-8-6-14-14-14Z" fill="#235fa6" />
+          <circle cx="133" cy="74" r="5" fill="white" />
+          <path d="M156 69h72m-72 12h48M113 119h134M113 146h134M113 173h134" stroke="#b5c8de" strokeWidth="4" strokeLinecap="round" />
+          <path d="M115 113h35m-35 27h55m-55 27h45" stroke="#235fa6" strokeWidth="5" strokeLinecap="round" />
+          <circle cx="253" cy="187" r="21" fill="#176b66" stroke="white" strokeWidth="3" />
+          <path d="m243 187 7 7 13-15" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+        </>
+      ) : tipo === 'comparar' ? (
+        <>
+          {[0, 1, 2].map((i) => (
+            <g key={i} transform={`translate(${48 + i * 92} ${48 + (i === 1 ? -10 : 10)})`}>
+              <rect width="82" height="142" rx="10" fill="white" stroke="#8eafd2" strokeWidth="2" />
+              <circle cx="41" cy="29" r="16" fill={['#235fa6', '#176b66', '#826334'][i]} />
+              <path d="M35 29h12m-6-6v12" stroke="white" strokeWidth="2" strokeLinecap="round" />
+              <path d="M14 57h54M14 84h54M14 111h54" stroke="#c2d1e1" strokeWidth="4" strokeLinecap="round" />
+              <path d={`M14 57h${[37, 24, 43][i]}M14 84h${[28, 45, 32][i]}M14 111h${[44, 32, 23][i]}`} stroke={['#235fa6', '#176b66', '#826334'][i]} strokeWidth="5" strokeLinecap="round" />
+            </g>
+          ))}
+        </>
+      ) : (
+        <>
+          <rect x="61" y="38" width="238" height="164" rx="12" fill="white" stroke="#8eafd2" strokeWidth="2" />
+          {[0, 1, 2, 3].map((i) => (
+            <g key={i} transform={`translate(0 ${i * 34})`}>
+              <circle cx="83" cy="65" r="10" fill={i === 0 ? '#235fa6' : '#e5effb'} />
+              <text x="83" y="69" textAnchor="middle" fontSize="11" fontWeight="700" fill={i === 0 ? 'white' : '#235fa6'}>{i + 1}</text>
+              <rect x="103" y="59" width={160 - i * 30} height="12" rx="6" fill={i === 0 ? '#235fa6' : '#91b5df'} />
+            </g>
+          ))}
+        </>
+      )}
+    </svg>
+  )
+}
+
 function PantallaSinMunicipios({ icono, titulo, descripcion, accion, onBuscar }: {
-  icono: 'ficha' | 'comparar'
+  icono: 'ficha' | 'comparar' | 'ranking'
   titulo: string
   descripcion: string
-  accion: string
-  onBuscar: () => void
+  accion?: string
+  onBuscar?: () => void
 }) {
+  const contenidos = {
+    ficha: ['Perfil territorial e indicadores', 'Evaluación según la actividad', 'Fuentes y periodo de cada dato'],
+    comparar: ['Hasta tres municipios', 'Riesgo y atractivo lado a lado', 'Indicadores e informe comparativo'],
+    ranking: ['Ordena por atractivo o riesgo', 'Aplica tu tolerancia', 'Selecciona municipios para comparar'],
+  }
   return (
-    <section className="estado-vacio" aria-labelledby="titulo-estado-vacio">
-      <span className="icono-estado-vacio"><Icono nombre={icono} /></span>
-      <h2 id="titulo-estado-vacio">{titulo}</h2>
-      <p>{descripcion}</p>
-      <button className="boton-principal" type="button" onClick={onBuscar}>
-        <Icono nombre="buscar" />
-        {accion}
-      </button>
+    <section className={`estado-vacio estado-vacio-${icono}`} aria-labelledby="titulo-estado-vacio">
+      <div className="estado-vacio-contenido">
+        <span className="estado-vacio-etiqueta"><Icono nombre={icono} />{icono === 'ficha' ? 'Detalle municipal' : icono === 'comparar' ? 'Comparación territorial' : 'Ranking por actividad'}</span>
+        <h2 id="titulo-estado-vacio">{titulo}</h2>
+        <p>{descripcion}</p>
+        <ul>{contenidos[icono].map((texto) => <li key={texto}>{texto}</li>)}</ul>
+        {accion && onBuscar && <button className="boton-principal" type="button" onClick={onBuscar}>
+          <Icono nombre="buscar" />{accion}
+        </button>}
+      </div>
+      <IlustracionInicio tipo={icono} />
     </section>
   )
 }
@@ -982,17 +1035,27 @@ function App() {
           ))}
           {seccion === 'Ranking' && (
             <section className="informe-comparacion" aria-labelledby="titulo-ranking">
-              <div className="cabecera-informe">
-                <h2 id="titulo-ranking">Ranking por actividad</h2>
+              <div className="cabecera-ranking-configuracion">
+                <header className="cabecera-ranking-titulo">
+                  <span className="cabecera-ranking-icono"><Icono nombre="ranking" /></span>
+                  <div>
+                    <h2 id="titulo-ranking">Ranking por actividad</h2>
+                    <p>Encuentra municipios según las necesidades de tu inversión.</p>
+                  </div>
+                </header>
+                <div className="cabecera-ranking-filtros">
+                  <h3><Icono nombre="inversion" /> Configuración de búsqueda</h3>
+                  {selectorActividad('actividad-ranking')}
+                  {actividad && <ConfiguracionApetito key={actividad} id="apetito-ranking" actividad={actividad}
+                    niveles={nivelesApetito} vista={vistaApetito} onNiveles={setNivelesApetito} onVista={setVistaApetito} />}
+                </div>
               </div>
-              {selectorActividad('actividad-ranking')}
-              {actividad && <ConfiguracionApetito key={actividad} id="apetito-ranking" actividad={actividad}
-                niveles={nivelesApetito} vista={vistaApetito} onNiveles={setNivelesApetito} onVista={setVistaApetito} />}
               {actividad ? (
                 <RankingActividad key={actividad + consultaRiesgo} actividad={actividad} consultaRiesgo={consultaRiesgo} onVerFicha={seleccionar}
                   onComparar={agregar} estaGuardado={estaGuardado} comparacionLlena={comparados.length >= 3} />
               ) : (
-                <p className="nota-pequena">Elige una actividad evaluable para consultar el ranking.</p>
+                <PantallaSinMunicipios icono="ranking" titulo="Descubre ubicaciones candidatas"
+                  descripcion="Selecciona un sector y una actividad arriba para ordenar los municipios según tus criterios de inversión." />
               )}
             </section>
           )}
