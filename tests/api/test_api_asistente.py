@@ -90,9 +90,9 @@ def test_asistente_conecta_el_agente_sin_codigo_y_respeta_la_cuota(cliente_con_r
             assert evaluacion["cumple_minimos"] == oficial["cumple_minimos"]
             assert evaluacion["reglas_provisionales"] is True
             riesgos = "\n".join(datos["riesgos_ambientales"])
-            assert "Estrés hídrico: 303.1296 % (aproximado) [aqueduct4, 2019]" in riesgos
-            assert "Incendios EGIF: tasa por 100 km²: 27.9554 [egif, 2006-2015]" in riesgos
-            assert "Eventos extremos registrados por CNIH: 8.0 [cnih, 2000-2023]" in riesgos
+            assert "Estrés hídrico: 303.1 % (aproximado) [aqueduct4, 2019]" in riesgos
+            assert "Incendios EGIF: tasa por 100 km²: 28 [egif, 2006-2015]" in riesgos
+            assert "Eventos extremos registrados por CNIH: 8 [cnih, 2000-2023]" in riesgos
             assert "mal estado químico: no evaluable (valor censurado)" in riesgos
             assert f"{fuente}\n{contenido}" in self.analista.ultimos_datos_recuperados
             return {

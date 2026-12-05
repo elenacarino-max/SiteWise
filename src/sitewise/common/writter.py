@@ -15,9 +15,20 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
-from reportlab.platypus import HRFlowable, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import (
+    HRFlowable,
+    PageBreak,
+    Paragraph,
+    SimpleDocTemplate,
+    Spacer,
+    Table,
+    TableStyle,
+)
 
 logger = logging.getLogger(__name__)
+
+# Línea que, escrita sola en el texto del informe, empieza una página nueva.
+SALTO_DE_PAGINA = "[[salto-de-pagina]]"
 
 
 class ErrorExportacionPDF(RuntimeError):
@@ -203,6 +214,11 @@ class SiteWiseReportWritter:
                     )
                     story.append(tabla)
                     story.append(Spacer(1, 6))
+                continue
+
+            if linea == SALTO_DE_PAGINA:
+                story.append(PageBreak())
+                i += 1
                 continue
 
             encabezado = re.match(r"^(#{1,6})\s+(.+)$", linea)

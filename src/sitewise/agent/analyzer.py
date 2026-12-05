@@ -126,12 +126,12 @@ class FichaConScoring:
             nombre = minimo["id_indicador"].replace("_", " ")
             unidad = minimo["unidad"]
             if minimo["operador"] is not None and minimo["umbral"] is not None:
-                requisito = f" ({minimo['operador']} {minimo['umbral']} {unidad})"
+                requisito = f" ({minimo['operador']} {_numero(minimo['umbral'], 2)} {unidad})"
             else:
                 requisito = ""
             valor = minimo["valor"]
             dato = ("sin dato utilizable para el mínimo" if minimo["estado"] == "no_evaluable" or valor is None
-                    else f"{valor} {unidad}".strip())
+                    else f"{_numero(valor, 2)} {unidad}".strip())
             if minimo["aproximado"]:
                 dato += " (aproximado)"
             aviso = minimo["aviso"] or minimo["motivo"]
@@ -141,6 +141,21 @@ class FichaConScoring:
             lineas.extend(("", "**Riesgos del municipio**", *(f"- {riesgo}" for riesgo in self.riesgos)))
         lineas.extend(("", self.aviso_alcance))
         return "\n".join(lineas).strip()
+
+
+def _numero(valor: Any, decimales: int = 1) -> str:
+    """Redondea una cifra para mostrarla. Un valor entero no lleva decimales y un texto se deja como está.
+
+    Entre 0 y 1 se usan dos decimales para no convertir un valor pequeño en 0.
+    """
+    if isinstance(valor, bool) or not isinstance(valor, int | float):
+        return str(valor)
+    if decimales == 1 and 0 < abs(valor) < 1:
+        decimales = 2
+    texto = f"{valor:.{decimales}f}"
+    if "." in texto:
+        texto = texto.rstrip("0").rstrip(".")
+    return "0" if texto == "-0" else texto
 
 
 def _resumir_indicadores(indicadores: list[dict[str, Any]], nombres: dict[str, str]) -> list[str]:
@@ -154,7 +169,7 @@ def _resumir_indicadores(indicadores: list[dict[str, Any]], nombres: dict[str, s
             motivo = dato.get("motivo_no_utilizable") or "sin dato utilizable"
             descripcion = f"no evaluable ({motivo})"
         else:
-            descripcion = f"{valor} {dato.get('unidad') or ''}".rstrip()
+            descripcion = f"{_numero(valor)} {dato.get('unidad') or ''}".rstrip()
             if dato.get("estimado"):
                 descripcion += " (estimado)"
             elif dato.get("aproximado"):

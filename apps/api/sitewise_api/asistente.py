@@ -22,6 +22,89 @@ Codigo = Annotated[str, StringConstraints(pattern=r"^[0-9]{5}$")]
 TextoPregunta = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
 
 
+def datos_scoring(servicio: Servicio, cod_ine: str, actividad: str) -> dict:
+    """Reúne la evaluación del motor y los indicadores que el informe necesita. No usa ningún modelo."""
+    from sitewise.agent.analyzer import INDICADORES_RIESGO
+
+    try:
+        evaluacion = servicio.evaluar_con_reglas(cod_ine, actividad).model_dump(mode="json")
+    except ErrorApi as exc:
+        if exc.codigo != "actividad_no_encontrada":
+            raise ValueError(exc.mensaje) from exc
+        evaluacion = {"estado": "sin_scoring_sectorial", "cod_ine": cod_ine, "actividad": actividad}
+    ficha = servicio.ficha(cod_ine)
+    if ficha and "municipio" not in evaluacion:
+        evaluacion["municipio"] = ficha.municipio.model_dump()
+    if ficha is None and "municipio" not in evaluacion:
+        raise ValueError("No se pudo verificar el municipio.")
+    evaluacion["indicadores"] = [
+        indicador.model_dump(exclude_none=True) for indicador in ficha.indicadores
+        if indicador.id_indicador in INDICADORES_RIESGO or indicador.id_indicador in {
+            "suelo_industrial_cartografiado_ha", "dist_recta_eje_autovia_km",
+        }
+    ] if ficha else []
+    return evaluacion
+
+
+def informe_sin_modelo(servicio: Servicio, codigos: list[str], actividad: str) -> str:
+    """Redacta el informe solo con los datos del motor: no llama a Groq ni pasa por el supervisor."""
+    try:
+        from sitewise.agent.analyzer import SiteWiseAnalyzer
+        from sitewise.common.writter import SALTO_DE_PAGINA
+    except ImportError as exc:
+        raise ErrorApi(503, "asistente_no_configurado", "Faltan las dependencias del informe.") from exc
+
+    # El analista se usa solo como contenedor de fichas: sin cliente de Groq y sin índice RAG.
+    analista = SiteWiseAnalyzer.__new__(SiteWiseAnalyzer)
+    analista.codigos_ine_verificados = set(codigos)
+    analista.consultar_scoring = lambda cod, act: datos_scoring(servicio, cod, act)
+    analista.ultimos_datos_recuperados = []
+    analista._alcances = set()
+    analista._fichas_sin_scoring = {}
+    analista._fichas_con_scoring = {}
+    for cod in codigos:
+        analista.tool_consultar_scoring(cod, actividad)
+    texto = analista.respuesta_sin_scoring()
+    if not texto and analista._fichas_con_scoring:
+        fichas = list(analista._fichas_con_scoring.values())
+        bloques = [ficha.redactar(incluir_riesgos=True) for ficha in fichas]
+        if len(fichas) > 1:
+            resumen = ["## Resumen comparativo", ""]
+            for ficha in fichas:
+                evaluacion = ficha.evaluacion
+
+                def nota(dimension: str, evaluacion: dict = evaluacion) -> str:
+                    valor = evaluacion[dimension]["nota"]
+                    return "no evaluable" if valor is None else f"{valor}/100"
+
+                resumen.append(
+                    f"- {ficha.municipio} (INE {ficha.cod_ine}): riesgo relativo {nota('riesgo')}, "
+                    f"atractivo relativo {nota('atractivo')}, "
+                    f"mínimos: {evaluacion.get('cumple_minimos') or 'sin mínimos'}."
+                )
+            resumen += [
+                "",
+                (
+                    "Las notas son relativas al conjunto de municipios y se leen por separado: "
+                    "este informe no propone un ganador único. "
+                    "Un mayor riesgo relativo indica más riesgo en este modelo."
+                ),
+            ]
+            # El resumen comparte página con el primer municipio; cada uno de los demás empieza la suya.
+            texto = "\n\n".join(("\n".join(resumen), bloques[0]))
+            texto += "".join(f"\n\n{SALTO_DE_PAGINA}\n\n{bloque}" for bloque in bloques[1:])
+        else:
+            texto = bloques[0]
+    if not texto:
+        raise ErrorApi(502, "informe_no_disponible", "No se pudo obtener la evaluación de los municipios.")
+    return texto
+
+
+def pdf_con_ia() -> bool:
+    """Devuelve True si se pide el flujo antiguo, con redacción del modelo y revisión del supervisor."""
+    return os.getenv("SITEWISE_PDF_CON_IA", "").strip() == "1"
+
+
 class PeticionAsistente(BaseModel):
     conversacion_id: str | None = Field(
         default=None,
@@ -136,6 +219,7 @@ class AsistenteWeb:
 
     def _responder(
         self, peticion: PeticionAsistente, servicio: Servicio, max_tokens_respuesta: int | None = None,
+        max_turnos_analista: int = 3,
     ) -> RespuestaAsistente:
         try:
             sesion = self.conversaciones.abrir(peticion.conversacion_id)
@@ -147,7 +231,7 @@ class AsistenteWeb:
             ) from exc
         try:
             from sitewise.agent.agent_graph import SiteWiseGraphOrchestrator
-            from sitewise.agent.analyzer import INDICADORES_RIESGO, SiteWiseAnalyzer
+            from sitewise.agent.analyzer import SiteWiseAnalyzer
             from sitewise.agent.schemas import AlcanceEvaluacion
             from sitewise.agent.supervisor import ModeloSupervisorIncompatible, SiteWiseSupervisor
             from sitewise.rag.retriever import SiteWiseRetriever
@@ -232,24 +316,7 @@ class AsistenteWeb:
             return datos
 
         def consultar_scoring(cod_ine: str, actividad: str) -> dict:
-            try:
-                evaluacion = servicio.evaluar_con_reglas(cod_ine, actividad).model_dump(mode="json")
-            except ErrorApi as exc:
-                if exc.codigo != "actividad_no_encontrada":
-                    raise ValueError(exc.mensaje) from exc
-                evaluacion = {"estado": "sin_scoring_sectorial", "cod_ine": cod_ine, "actividad": actividad}
-            ficha = servicio.ficha(cod_ine)
-            if ficha and "municipio" not in evaluacion:
-                evaluacion["municipio"] = ficha.municipio.model_dump()
-            if ficha is None and "municipio" not in evaluacion:
-                raise ValueError("No se pudo verificar el municipio.")
-            evaluacion["indicadores"] = [
-                indicador.model_dump(exclude_none=True) for indicador in ficha.indicadores
-                if indicador.id_indicador in INDICADORES_RIESGO or indicador.id_indicador in {
-                    "suelo_industrial_cartografiado_ha", "dist_recta_eje_autovia_km",
-                }
-            ] if ficha else []
-            return evaluacion
+            return datos_scoring(servicio, cod_ine, actividad)
 
         try:
             analista = SiteWiseAnalyzer(
@@ -279,7 +346,7 @@ class AsistenteWeb:
             supervisor.client = supervisor.client.with_options(timeout=15, max_retries=0)
             resultado = SiteWiseGraphOrchestrator(
                 analista, supervisor, max_revisions=1,
-                max_turnos_analista=3, consultas_ine_adicionales=0,
+                max_turnos_analista=max_turnos_analista, consultas_ine_adicionales=0,
             ).run(
                 peticion.pregunta,
                 conversation_history=sesion.mensajes,
@@ -363,22 +430,26 @@ class AsistenteWeb:
         if not servicio.existe_actividad(peticion.actividad):
             raise ErrorApi(404, "actividad_no_encontrada", f"No hay reglas para la actividad '{peticion.actividad}'.")
 
-        if not self.candado.acquire(blocking=False):
-            raise ErrorApi(429, "asistente_ocupado", "El asistente está atendiendo otra consulta. Inténtalo de nuevo.")
-        try:
-            consumir_cuota()
-            respuesta = self._responder(
-                PeticionAsistente(
-                    pregunta=peticion.consulta(),
-                    municipio=peticion.municipio,
-                    actividad=peticion.actividad,
-                    apetito=peticion.apetito,
-                ),
-                servicio,
-                max_tokens_respuesta=2000,
-            )
-        finally:
-            self.candado.release()
+        if pdf_con_ia():
+            if not self.candado.acquire(blocking=False):
+                raise ErrorApi(429, "asistente_ocupado", "El asistente está atendiendo otra consulta. Inténtalo de nuevo.")
+            try:
+                consumir_cuota()
+                respuesta = self._responder(
+                    PeticionAsistente(
+                        pregunta=peticion.consulta(),
+                        municipio=peticion.municipio,
+                        actividad=peticion.actividad,
+                        apetito=peticion.apetito,
+                    ),
+                    servicio,
+                    max_tokens_respuesta=2000,
+                )
+            finally:
+                self.candado.release()
+            texto = respuesta.respuesta
+        else:
+            texto = informe_sin_modelo(servicio, [peticion.municipio], peticion.actividad)
 
         try:
             from sitewise.common.writter import ErrorExportacionPDF, SiteWiseReportWritter
@@ -388,7 +459,7 @@ class AsistenteWeb:
         try:
             writter = SiteWiseReportWritter()
             pdf_bytes = writter.generar_pdf_bytes(
-                contenido_informe=respuesta.respuesta,
+                contenido_informe=texto,
                 titulo=f"Informe de emplazamiento: {municipio.nombre} ({peticion.municipio})",
                 subtitulo=f"Actividad analizada: {peticion.actividad} | Provincia: {municipio.provincia}",
             )
@@ -414,22 +485,27 @@ class AsistenteWeb:
         if not servicio.existe_actividad(peticion.actividad):
             raise ErrorApi(404, "actividad_no_encontrada", f"No hay reglas para la actividad '{peticion.actividad}'.")
 
-        if not self.candado.acquire(blocking=False):
-            raise ErrorApi(429, "asistente_ocupado", "El asistente está atendiendo otra consulta. Inténtalo de nuevo.")
-        try:
-            consumir_cuota()
-            respuesta = self._responder(
-                PeticionAsistente(
-                    pregunta=peticion.consulta(),
-                    comparados=peticion.municipios,
-                    actividad=peticion.actividad,
-                    apetito=peticion.apetito,
-                ),
-                servicio,
-                max_tokens_respuesta=3000,
-            )
-        finally:
-            self.candado.release()
+        if pdf_con_ia():
+            if not self.candado.acquire(blocking=False):
+                raise ErrorApi(429, "asistente_ocupado", "El asistente está atendiendo otra consulta. Inténtalo de nuevo.")
+            try:
+                consumir_cuota()
+                respuesta = self._responder(
+                    PeticionAsistente(
+                        pregunta=peticion.consulta(),
+                        comparados=peticion.municipios,
+                        actividad=peticion.actividad,
+                        apetito=peticion.apetito,
+                    ),
+                    servicio,
+                    max_tokens_respuesta=3000,
+                    max_turnos_analista=6,
+                )
+            finally:
+                self.candado.release()
+            texto = respuesta.respuesta
+        else:
+            texto = informe_sin_modelo(servicio, list(peticion.municipios), peticion.actividad)
 
         try:
             from sitewise.common.writter import ErrorExportacionPDF, SiteWiseReportWritter
@@ -439,7 +515,7 @@ class AsistenteWeb:
         try:
             writter = SiteWiseReportWritter()
             pdf_bytes = writter.generar_pdf_bytes(
-                contenido_informe=respuesta.respuesta,
+                contenido_informe=texto,
                 titulo=f"Informe comparativo: {' vs '.join(nombres)}",
                 subtitulo=f"Actividad analizada: {peticion.actividad}",
             )
