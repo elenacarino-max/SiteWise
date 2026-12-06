@@ -13,6 +13,7 @@ Qué hay hoy:
 - **Datos**: la API y la demo usan la v04 candidata (43 indicadores, con riesgos naturales, 8.132 municipios); la v03 (36 indicadores) es la versión anterior. Los datos procesados no están en Git: se generan con los notebooks. Ver [docs/data/README.md](docs/data/README.md).
 - **Perfiles de municipio** (ML): 4 perfiles con K-Means, registrados en MLflow. Ver [model card](docs/methodology/model_card_clustering.md).
 - **Agente y RAG** (`src/sitewise/agent`, `src/sitewise/rag`): flujo con supervisor, ejecutable desde `scripts/run_sitewise.py`. Contrato en [docs/api/contrato-agente.md](docs/api/contrato-agente.md).
+- **Ética y gobernanza**: decisiones sobre uso responsable de IA, trazabilidad del dato, limitaciones, privacidad y riesgos en el [informe ético y de gobernanza](docs/governance/informe_etico.md) (borrador para revisión del equipo).
 
 ## Alcance inicial
 
