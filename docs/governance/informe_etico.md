@@ -1,4 +1,4 @@
-# Informe ético y de gobernanza de SiteWise
+# Informe ético, de sesgos y gobernanza de SiteWise
 
 **Fecha:** 6 de diciembre de 2026  
 **Dataset evaluado:** v04
