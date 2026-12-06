@@ -1,11 +1,7 @@
 # Informe ético y de gobernanza de SiteWise
 
-| | |
-|---|---|
-| **Versión** | Borrador 2 · 6 de diciembre de 2026 |
-| **Rama revisada** | `dev-demo` (commit `fe9f756`, v04 candidata) |
-| **Estado** | Pendiente de revisión por el equipo |
-| **Ubicación** | `docs/governance/informe_etico.md` |
+**Fecha:** 6 de diciembre de 2026  
+**Dataset evaluado:** v04
 
 Este informe explica qué hace SiteWise, qué datos usa, dónde puede equivocarse, quién decide y qué hacemos para que nadie se lleve una impresión falsa de certeza. Lo que está pendiente o abierto se dice como tal. Es un documento de trabajo del equipo, no asesoramiento jurídico.
 
