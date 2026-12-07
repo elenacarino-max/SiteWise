@@ -402,6 +402,13 @@ details[open] > .titulo-desplegable .flecha-desplegable {
   font-weight: 650;
 }
 
+.ayuda-capa-mapa {
+  margin: 4px 0;
+  color: var(--text-secondary);
+  font-size: .875rem;
+  line-height: 1.4;
+}
+
 .selector-capa .boton-restablecer-mapa {
   display: inline-flex;
   align-items: center;
@@ -1760,6 +1767,7 @@ dialog.chatbot-sitewise[data-con-respuesta="true"] .compositor-asistente p { gri
 }
 
 .tolerancia-ubicacion p { margin: 0; }
+.tolerancia-ubicacion .descripcion-tolerancia { flex-basis: 100%; }
 
 .niveles-tolerancia {
   min-inline-size: 0;
@@ -1781,22 +1789,26 @@ dialog.chatbot-sitewise[data-con-respuesta="true"] .compositor-asistente p { gri
   border-radius: 6px;
 }
 
-.opciones-tolerancia label {
+.opciones-tolerancia button {
   display: grid;
   place-items: center;
   min-block-size: 36px;
+  min-inline-size: 0;
   padding-inline: 10px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
   cursor: pointer;
 }
 
-.opciones-tolerancia label:has(input:checked) {
+.opciones-tolerancia button[aria-pressed="true"] {
   background: var(--text);
   color: var(--surface);
   border-radius: 4px;
   font-weight: 700;
 }
 
-.opciones-tolerancia label:has(input:focus-visible) {
+.opciones-tolerancia button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -1804,6 +1816,72 @@ dialog.chatbot-sitewise[data-con-respuesta="true"] .compositor-asistente p { gri
 .ajustes-tolerancia[open] {
   flex: 1 1 100%;
 }
+
+/* Los ajustes se extienden a todo el ancho para no alargar la pantalla. */
+.panel-inversion .tolerancia-ubicacion:has(.ajustes-tolerancia[open]) {
+  grid-column: 1 / -1;
+  padding-block-start: 0;
+}
+
+.panel-criterios-tolerancia {
+  display: grid;
+  gap: 12px;
+  padding: 8px 0 4px;
+}
+
+.rejilla-criterios-tolerancia {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr));
+  gap: 12px;
+}
+
+.tarjeta-criterio-tolerancia {
+  --criterio-color: #2563a6;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-inline-size: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-block-start: 3px solid var(--criterio-color);
+  border-radius: 9px;
+  background: var(--surface);
+}
+.tarjeta-criterio-tolerancia[data-bloque="natural"] { --criterio-color: #387c51; }
+.tarjeta-criterio-tolerancia[data-bloque="logistico"] { --criterio-color: #a76b26; }
+.tarjeta-criterio-tolerancia[data-bloque="digital"] { --criterio-color: #6b55a4; }
+.tarjeta-criterio-tolerancia[data-bloque="socioeconomico"] { --criterio-color: #237b80; }
+.ayuda-criterio-tolerancia { display: flex; align-items: center; gap: 9px; color: var(--text); font-size: 1rem; font-weight: 700; inline-size: 100%; padding: 0; border: 0; background: transparent; text-align: start; }
+.ayuda-criterio-tolerancia:hover:not(:disabled) { background: transparent; color: var(--criterio-color); }
+.icono-info-criterio { inline-size: 17px; block-size: 17px; flex: 0 0 auto; margin-inline-start: auto; color: var(--criterio-color); }
+.ventana-ayuda-criterio { inline-size: min(520px, calc(100vw - 32px)); max-block-size: calc(100dvh - 40px); overflow: auto; overscroll-behavior: contain; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px; box-shadow: 0 18px 70px #11243a40; }
+.ventana-ayuda-criterio::backdrop { background: #10243a85; overflow: hidden; overscroll-behavior: contain; }
+.ventana-ayuda-criterio .explicacion-criterio-texto { margin-block: 14px; line-height: 1.55; }
+.indicadores-ayuda-criterio { padding: 12px; background: var(--surface-raised); border-radius: 9px; margin-block: 12px; }
+.indicadores-ayuda-criterio ul { margin-block-start: 7px; padding-inline-start: 20px; line-height: 1.5; }
+.ventana-ayuda-criterio .nota-actividad { margin-block: 12px; font-size: .86rem; }
+.icono-criterio-tolerancia {
+  display: grid;
+  place-items: center;
+  flex: 0 0 34px;
+  block-size: 34px;
+  border-radius: 8px;
+  color: var(--criterio-color);
+  background: color-mix(in srgb, var(--criterio-color) 12%, var(--surface));
+}
+.icono-criterio-tolerancia svg { inline-size: 21px; block-size: 21px; }
+.tarjeta-criterio-tolerancia select { inline-size: 100%; min-inline-size: 0; min-block-size: 44px; }
+.tarjeta-criterio-tolerancia ul { padding-inline-start: 17px; margin: 0; }
+.tarjeta-criterio-tolerancia .nota-actividad { font-size: .79rem; line-height: 1.48; }
+.pie-criterios-tolerancia { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 16px; }
+.acciones-criterios-tolerancia { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-inline-start: auto; }
+.acciones-criterios-tolerancia button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-block-size: 44px; font-size: .9rem; font-weight: 650; }
+.acciones-criterios-tolerancia svg { inline-size: 18px; block-size: 18px; flex: 0 0 auto; }
+.acciones-criterios-tolerancia .accion-quitar-criterios { background: transparent; color: var(--text-secondary); border-color: transparent; }
+.acciones-criterios-tolerancia .accion-quitar-criterios:hover:not(:disabled) { background: var(--surface); color: var(--text); }
+.acciones-criterios-tolerancia .accion-restablecer-criterios { color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); border-color: color-mix(in srgb, var(--accent) 30%, var(--border)); }
+.acciones-criterios-tolerancia .accion-restablecer-criterios:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 15%, var(--surface)); }
+.acciones-criterios-tolerancia .accion-aplicar-criterios { padding-inline: 18px; box-shadow: 0 2px 6px color-mix(in srgb, var(--accent) 20%, transparent); }
 
 .ajustes-tolerancia summary,
 .quitar-tolerancia {
@@ -1886,6 +1964,36 @@ dialog.chatbot-sitewise[data-con-respuesta="true"] .compositor-asistente p { gri
 }
 
 .candidatos-actividad .acciones-municipio { margin-block-start: 8px; }
+
+.criterios-activos-candidatos { margin-block: 10px; padding: 10px; background: var(--surface-raised); border-radius: 8px; font-size: .82rem; }
+.criterios-activos-candidatos ul { display: flex; flex-wrap: wrap; gap: 5px; list-style: none; padding: 0; margin: 7px 0; }
+.criterios-activos-candidatos li { background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 3px 8px; }
+.explicacion-tolerancia { display: flex; align-items: center; gap: 7px; inline-size: 100%; margin-block-start: 10px; border-radius: 7px; background: var(--surface-raised); border-color: var(--border); color: var(--accent); font-weight: 650; font-size: .88rem; text-align: start; }
+.explicacion-tolerancia svg { inline-size: 18px; block-size: 18px; flex: 0 0 auto; }
+.ventana-tolerancia-candidato { color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px; inline-size: min(1050px, calc(100vw - 32px)); max-block-size: calc(100dvh - 40px); overflow: auto; overscroll-behavior: contain; box-shadow: 0 18px 70px #11243a40; }
+.ventana-tolerancia-candidato::backdrop { background: #10243a85; overflow: hidden; overscroll-behavior: contain; }
+.cabecera-tolerancia-candidato { display: flex; justify-content: space-between; align-items: start; gap: 16px; border-block-end: 1px solid var(--border); padding-block-end: 12px; }
+.cabecera-tolerancia-candidato p { color: var(--accent); font-size: .8rem; font-weight: 700; margin: 0; }
+.cabecera-tolerancia-candidato h1 { font-size: clamp(1.45rem, 3vw, 2rem); margin: 4px 0 0; line-height: 1.15; }
+.cabecera-tolerancia-candidato button { color: var(--text-secondary); background: var(--surface-raised); border-color: var(--border); font-weight: 600; }
+.cabecera-tolerancia-candidato button span { font-size: 1.2rem; margin-inline-start: 5px; }
+.resumen-tolerancia-candidato { display: flex; flex-wrap: wrap; gap: 10px; padding-block: 12px; }
+.resumen-tolerancia-candidato > span { display: grid; gap: 2px; min-inline-size: 150px; background: var(--surface-raised); border-radius: 8px; padding: 10px 15px; color: var(--text-secondary); font-size: .85rem; }
+.resumen-tolerancia-candidato strong { color: var(--accent); font-size: 1.12rem; }
+.detalle-tolerancia-candidato { font-size: .9rem; }
+.criterios-candidato-tabla { overflow: auto; max-inline-size: 100%; max-block-size: min(52dvh, 500px); border: 1px solid var(--border); border-radius: 8px; overscroll-behavior: contain; }
+.criterios-candidato-tabla table { border-collapse: separate; border-spacing: 0; inline-size: 100%; min-inline-size: 670px; font-size: .85rem; }
+.criterios-candidato-tabla thead { position: sticky; inset-block-start: 0; z-index: 1; background: var(--surface-raised); }
+.criterios-candidato-tabla th, .criterios-candidato-tabla td { padding: 8px 10px; text-align: start; vertical-align: middle; border-block-end: 1px solid var(--border); }
+.criterios-candidato-tabla tbody th { width: 35%; font-weight: 650; }
+.criterios-candidato-tabla td:nth-child(2), .criterios-candidato-tabla td:nth-child(3) { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.criterios-candidato-tabla tbody tr:nth-child(even) { background: var(--surface-raised); }
+.criterios-candidato-tabla tbody tr:last-child > * { border-block-end: 0; }
+.criterios-candidato-tabla small { display: block; color: var(--text-secondary); font-size: .76rem; margin-block-start: 2px; }
+.resultado-criterio-candidato { display: inline-block; font-weight: 650; color: var(--text-secondary); }
+.resultado-criterio-candidato[data-estado="compatible"] { color: #18764b; }
+.resultado-criterio-candidato[data-estado="compatible_con_cautelas"] { color: #9a5700; }
+.resultado-criterio-candidato[data-estado="fuera_de_tolerancia"] { color: #a62232; }
 
 .candidato-ubicar {
   display: inline-flex;

@@ -23,6 +23,9 @@ export function nombreEstadoApetito(estado: string) {
   return nombresEstadoApetito[estado] ?? estado
 }
 
-export function nivelesRecomendados(actividad: string, nivel: number): NivelesApetito {
-  return actividad === 'industria_agua' ? { hidrico: nivel, logistico: nivel } : { logistico: nivel }
+export function nivelesRecomendados(perfil: NivelesApetito, nivel: number): NivelesApetito {
+  return Object.fromEntries(bloques.map((bloque) => {
+    const base = perfil[bloque] ?? 0
+    return [bloque, base > 0 ? Math.max(1, Math.min(5, base + nivel - 3)) : 0]
+  }))
 }

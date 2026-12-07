@@ -491,8 +491,7 @@ function App() {
                 niveles={nivelesApetito} vista={vistaApetito} onNiveles={setNivelesApetito} onVista={setVistaApetito} />
             ) : (
               <div className="tolerancia-ubicacion tolerancia-opcional">
-                <button type="button" disabled aria-describedby="ayuda-tolerancia-explorar">Configurar tolerancia</button>
-                <span id="ayuda-tolerancia-explorar" className="nota-actividad">Elige una actividad con evaluación.</span>
+                <button type="button" disabled>Configurar tolerancia al riesgo</button>
               </div>
             )}
           </section>
@@ -503,12 +502,13 @@ function App() {
               <div className="explorar-mapa">
                 <div className="controles-mapa">
                   <div className="selector-capa">
-                    <label htmlFor="capa-mapa"><Icono nombre="capas" /> Capa del mapa</label>
-                    <select id="capa-mapa" value={capaId} onChange={(evento) => setCapaId(evento.target.value)}>
+                    <label htmlFor="capa-mapa"><Icono nombre="capas" /> ¿Qué quieres visualizar?</label>
+                    <select id="capa-mapa" aria-describedby="ayuda-capa-mapa" value={capaId} onChange={(evento) => setCapaId(evento.target.value)}>
                       {capasMapa.map((capa) => <option key={capa.id} value={capa.id}>{capa.nombre}</option>)}
                     </select>
                     <button className="boton-restablecer-mapa" type="button" onClick={restablecerMapa}><Icono nombre="restablecer" /> Restablecer mapa</button>
                   </div>
+                  <p id="ayuda-capa-mapa" className="ayuda-capa-mapa" role="status">{capaMapa.descripcion}</p>
                   {capaMapa.tramos && (
                     <div className="leyenda-mapa" aria-live="polite">
                       {(capaMapa.dimension ? mapaActividadApi.datos : tablaIndicadores) ? (
@@ -539,7 +539,7 @@ function App() {
 
               <div className="explorar-lateral">
                 {actividad && (
-                  <CandidatosActividad resultado={candidatosApi} filtrado={Boolean(consultaRiesgo)}
+                  <CandidatosActividad resultado={candidatosApi} consultaRiesgo={consultaRiesgo}
                     codigoSeleccionado={municipio?.cod_ine} onUbicar={previsualizar}
                     onVerFicha={seleccionar} onComparar={agregar} estaGuardado={estaGuardado}
                     comparacionLlena={comparados.length >= 3} />
