@@ -446,6 +446,11 @@ details[open] > .titulo-desplegable .flecha-desplegable {
   margin: 0;
 }
 
+.leyenda-mapa .criterios-capa-mapa {
+  margin-block: 6px;
+  color: var(--text);
+}
+
 .leyenda-mapa li {
   display: flex;
   align-items: center;

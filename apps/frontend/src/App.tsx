@@ -525,7 +525,18 @@ function App() {
                             ? 'No se pudo cargar esta capa.' : 'Cargando datos de la capa…'}</p>
                       )}
                       {capaMapa.dimension && mapaActividadApi.datos && (
-                        <p>Escala relativa de 0 a 100. {avisoReglas(mapaActividadApi.datos.tipo_aprobacion, mapaActividadApi.datos.reglas_provisionales)}</p>
+                        <>
+                          <p className="criterios-capa-mapa">
+                            <strong>{capaMapa.dimension === 'riesgo' ? 'Riesgo relativo' : 'Atractivo relativo'}:</strong>{' '}
+                            {capaMapa.dimension === 'riesgo'
+                              ? 'Una nota más alta indica mayor riesgo.'
+                              : 'Una nota más alta indica mayor atractivo para la actividad.'}
+                            {Boolean(mapaActividadApi.datos.criterios?.[capaMapa.dimension]?.length) && (
+                              <> <strong>Indicadores:</strong> {mapaActividadApi.datos.criterios?.[capaMapa.dimension]?.join(' · ')}.</>
+                            )}
+                          </p>
+                          <p>Escala relativa de 0 a 100. {avisoReglas(mapaActividadApi.datos.tipo_aprobacion, mapaActividadApi.datos.reglas_provisionales)}</p>
+                        </>
                       )}
                       {capaMapa.dimension && mapaActividadApi.datos && <p>{mapaActividadApi.datos.aviso_alcance}</p>}
                     </div>

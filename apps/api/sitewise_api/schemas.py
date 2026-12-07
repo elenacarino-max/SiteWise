@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from sitewise.scoring.modelos import Evaluacion, TipoAprobacion
 
@@ -257,6 +257,7 @@ class RespuestaMapa(BaseModel):
     actividad: str
     total: int
     filas: list[FilaMapa]
+    criterios: dict[str, list[str]] = Field(default_factory=dict)
     resumen_apetito: dict[str, int] | None = None
     version_reglas: str
     reglas_provisionales: bool
