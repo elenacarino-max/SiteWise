@@ -46,16 +46,16 @@ export default function EvaluacionMunicipal({ evaluacion, datos }: {
         </div>
       </dl>
       {faltaEvidencia.length > 0 && (
-        <div className="aviso-reglas">
+        <div className="aviso-reglas evaluacion-criticos">
           <strong>Valoración no concluyente en estos aspectos críticos</strong>
           <ul>{faltaEvidencia.map((dato) => (
             <li key={dato.id_indicador}>{dato.nombre} · {dato.motivo}</li>
           ))}</ul>
         </div>
       )}
-      {evaluacion.verificaciones_pendientes && <p className="nota-actividad">{evaluacion.verificaciones_pendientes}</p>}
+      {evaluacion.verificaciones_pendientes && <p className="nota-actividad evaluacion-verificaciones">{evaluacion.verificaciones_pendientes}</p>}
       {evaluacion.minimos.length > 0 ? (
-        <details className="explicacion-evaluacion">
+        <details className="explicacion-evaluacion evaluacion-requisitos">
           <summary>Cómo se han evaluado los requisitos</summary>
           <ul>
             {evaluacion.minimos.map((minimo, indice) => (
@@ -67,9 +67,9 @@ export default function EvaluacionMunicipal({ evaluacion, datos }: {
             ))}
           </ul>
         </details>
-      ) : evaluacion.motivo_minimos && <p className="nota-actividad">{evaluacion.motivo_minimos}</p>}
+      ) : evaluacion.motivo_minimos && <p className="nota-actividad evaluacion-requisitos">{evaluacion.motivo_minimos}</p>}
       {([evaluacion.riesgo, evaluacion.atractivo].some((nota) => nota.componentes.length > 0)) && (
-        <details className="explicacion-evaluacion">
+        <details className="explicacion-evaluacion evaluacion-calculo">
           <summary>Cómo se calculan las notas</summary>
           {([['Riesgo', evaluacion.riesgo], ['Atractivo', evaluacion.atractivo]] as const).map(([titulo, nota]) =>
             nota.componentes.length > 0 && (

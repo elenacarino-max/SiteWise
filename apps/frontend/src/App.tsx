@@ -39,6 +39,7 @@ const iconos = {
   ficha: <><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M9 8h6M9 12h6M9 16h4" /></>,
   comparar: <><rect x="3" y="8" width="13" height="13" rx="2" /><path d="M8 8V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-3" /></>,
   buscar: <><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4 4" /></>,
+  restablecer: <><path d="M3 11a9 9 0 1 1 2.5 7M3 4v7h7" /></>,
   asistente: <path d="M21 15a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-1-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z" />,
 }
 
@@ -114,22 +115,75 @@ function ValorIndicador({ datos, codigo, id }: { datos: DatosIndicadores; codigo
   )
 }
 
+function IlustracionInicio({ tipo }: { tipo: 'ficha' | 'comparar' | 'ranking' }) {
+  return (
+    <svg className="ilustracion-inicio" viewBox="0 0 360 240" fill="none" aria-hidden="true">
+      <rect x="12" y="12" width="336" height="216" rx="24" fill="#dceafa" />
+      <circle cx="300" cy="42" r="58" fill="#c4dbf4" />
+      <path d="M20 194 108 112 205 194M79 224 220 92 340 207M17 86 103 20M145 228 345 38" stroke="#b6cce3" strokeWidth="1.5" strokeDasharray="5 8" />
+      {tipo === 'ficha' ? (
+        <>
+          <rect x="94" y="35" width="172" height="172" rx="13" fill="white" stroke="#8eafd2" strokeWidth="2" />
+          <rect x="111" y="52" width="138" height="47" rx="6" fill="#e5effb" />
+          <path d="M133 60c-8 0-14 6-14 14 0 10 14 20 14 20s14-10 14-20c0-8-6-14-14-14Z" fill="#235fa6" />
+          <circle cx="133" cy="74" r="5" fill="white" />
+          <path d="M156 69h72m-72 12h48M113 119h134M113 146h134M113 173h134" stroke="#b5c8de" strokeWidth="4" strokeLinecap="round" />
+          <path d="M115 113h35m-35 27h55m-55 27h45" stroke="#235fa6" strokeWidth="5" strokeLinecap="round" />
+          <circle cx="253" cy="187" r="21" fill="#176b66" stroke="white" strokeWidth="3" />
+          <path d="m243 187 7 7 13-15" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+        </>
+      ) : tipo === 'comparar' ? (
+        <>
+          {[0, 1, 2].map((i) => (
+            <g key={i} transform={`translate(${48 + i * 92} ${48 + (i === 1 ? -10 : 10)})`}>
+              <rect width="82" height="142" rx="10" fill="white" stroke="#8eafd2" strokeWidth="2" />
+              <circle cx="41" cy="29" r="16" fill={['#235fa6', '#176b66', '#826334'][i]} />
+              <path d="M35 29h12m-6-6v12" stroke="white" strokeWidth="2" strokeLinecap="round" />
+              <path d="M14 57h54M14 84h54M14 111h54" stroke="#c2d1e1" strokeWidth="4" strokeLinecap="round" />
+              <path d={`M14 57h${[37, 24, 43][i]}M14 84h${[28, 45, 32][i]}M14 111h${[44, 32, 23][i]}`} stroke={['#235fa6', '#176b66', '#826334'][i]} strokeWidth="5" strokeLinecap="round" />
+            </g>
+          ))}
+        </>
+      ) : (
+        <>
+          <rect x="61" y="38" width="238" height="164" rx="12" fill="white" stroke="#8eafd2" strokeWidth="2" />
+          {[0, 1, 2, 3].map((i) => (
+            <g key={i} transform={`translate(0 ${i * 34})`}>
+              <circle cx="83" cy="65" r="10" fill={i === 0 ? '#235fa6' : '#e5effb'} />
+              <text x="83" y="69" textAnchor="middle" fontSize="11" fontWeight="700" fill={i === 0 ? 'white' : '#235fa6'}>{i + 1}</text>
+              <rect x="103" y="59" width={160 - i * 30} height="12" rx="6" fill={i === 0 ? '#235fa6' : '#91b5df'} />
+            </g>
+          ))}
+        </>
+      )}
+    </svg>
+  )
+}
+
 function PantallaSinMunicipios({ icono, titulo, descripcion, accion, onBuscar }: {
-  icono: 'ficha' | 'comparar'
+  icono: 'ficha' | 'comparar' | 'ranking'
   titulo: string
   descripcion: string
-  accion: string
-  onBuscar: () => void
+  accion?: string
+  onBuscar?: () => void
 }) {
+  const contenidos = {
+    ficha: ['Perfil territorial e indicadores', 'Evaluación según la actividad', 'Fuentes y periodo de cada dato'],
+    comparar: ['Hasta tres municipios', 'Riesgo y atractivo lado a lado', 'Indicadores e informe comparativo'],
+    ranking: ['Ordena por atractivo o riesgo', 'Aplica tu tolerancia', 'Selecciona municipios para comparar'],
+  }
   return (
-    <section className="estado-vacio" aria-labelledby="titulo-estado-vacio">
-      <span className="icono-estado-vacio"><Icono nombre={icono} /></span>
-      <h2 id="titulo-estado-vacio">{titulo}</h2>
-      <p>{descripcion}</p>
-      <button className="boton-principal" type="button" onClick={onBuscar}>
-        <Icono nombre="buscar" />
-        {accion}
-      </button>
+    <section className={`estado-vacio estado-vacio-${icono}`} aria-labelledby="titulo-estado-vacio">
+      <div className="estado-vacio-contenido">
+        <span className="estado-vacio-etiqueta"><Icono nombre={icono} />{icono === 'ficha' ? 'Detalle municipal' : icono === 'comparar' ? 'Comparación territorial' : 'Ranking por actividad'}</span>
+        <h2 id="titulo-estado-vacio">{titulo}</h2>
+        <p>{descripcion}</p>
+        <ul>{contenidos[icono].map((texto) => <li key={texto}>{texto}</li>)}</ul>
+        {accion && onBuscar && <button className="boton-principal" type="button" onClick={onBuscar}>
+          <Icono nombre="buscar" />{accion}
+        </button>}
+      </div>
+      <IlustracionInicio tipo={icono} />
     </section>
   )
 }
@@ -147,7 +201,8 @@ function App() {
   const [generandoPdf, setGenerandoPdf] = useState(false)
   const [errorPdf, setErrorPdf] = useState('')
   const campoPreguntaAsistente = useRef<HTMLTextAreaElement>(null)
-  const finalConversacion = useRef<HTMLDivElement>(null)
+  const historialAsistente = useRef<HTMLElement>(null)
+  const tieneRespuestaAsistente = mensajesAsistente.some((mensaje) => mensaje.rol === 'asistente')
   const cabeceraSiteWise = useRef<HTMLElement>(null)
   const panelAsistente = useRef<HTMLDialogElement>(null)
   const [municipio, setMunicipio] = useState<Municipio | null>(null)
@@ -225,7 +280,16 @@ function App() {
   }, [])
 
   useEffect(() => {
-    finalConversacion.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    const historial = historialAsistente.current
+    if (!historial) return
+    const ultimo = mensajesAsistente[mensajesAsistente.length - 1]
+    const respuesta = ultimo?.rol === 'asistente' && !enviandoAsistente
+      ? historial.querySelector<HTMLElement>('.mensaje-asistente:last-of-type')
+      : null
+    const top = respuesta
+      ? historial.scrollTop + respuesta.getBoundingClientRect().top - historial.getBoundingClientRect().top - 10
+      : historial.scrollHeight
+    historial.scrollTo({ top, behavior: 'instant' })
   }, [mensajesAsistente, enviandoAsistente])
   const [vistaApetito, setVistaApetito] = useState<VistaApetito>('compatibles')
   const consultaRiesgo = consultaApetito(nivelesApetito, vistaApetito)
@@ -419,7 +483,8 @@ function App() {
         <section ref={contenido} tabIndex={-1}>
           <p className="estado-accion" role="status">{aviso}</p>
 
-          <section className="panel-inversion" aria-label="Configuración de inversión" hidden={seccion !== 'Explorar'}>
+          <section className="panel-inversion" aria-labelledby="titulo-inversion-explorar" hidden={seccion !== 'Explorar'}>
+            <h2 className="titulo-inversion-explorar" id="titulo-inversion-explorar"><Icono nombre="inversion" /> Configuración de inversión</h2>
             {selectorActividad('actividad-explorar')}
             {actividad ? (
               <ConfiguracionApetito key={actividad} id="apetito-explorar" actividad={actividad}
@@ -442,7 +507,7 @@ function App() {
                     <select id="capa-mapa" value={capaId} onChange={(evento) => setCapaId(evento.target.value)}>
                       {capasMapa.map((capa) => <option key={capa.id} value={capa.id}>{capa.nombre}</option>)}
                     </select>
-                    <button type="button" onClick={restablecerMapa}>Restablecer mapa</button>
+                    <button className="boton-restablecer-mapa" type="button" onClick={restablecerMapa}><Icono nombre="restablecer" /> Restablecer mapa</button>
                   </div>
                   {capaMapa.tramos && (
                     <div className="leyenda-mapa" aria-live="polite">
@@ -479,7 +544,8 @@ function App() {
                     onVerFicha={seleccionar} onComparar={agregar} estaGuardado={estaGuardado}
                     comparacionLlena={comparados.length >= 3} />
                 )}
-                <search className="buscador">
+                <search className="buscador" aria-labelledby="titulo-buscador-explorar">
+                  <h2 className="titulo-buscador-explorar" id="titulo-buscador-explorar"><Icono nombre="pin" /> Buscar ubicación</h2>
                   <label htmlFor="provincia-busqueda">Provincia</label>
                   <select id="provincia-busqueda" value={provinciaBusqueda}
                     onChange={(event) => setProvinciaBusqueda(event.target.value)}>
@@ -861,7 +927,7 @@ function App() {
                     errorIndicadores ? 'No se pudieron obtener los indicadores de algunos municipios.' : 'Cargando la copia local de los indicadores…'}
                 </p>
               )}
-              <ul className="municipios-comparados" aria-label="Municipios seleccionados">
+              <ul className="municipios-comparados seleccion-comparacion" aria-label="Municipios seleccionados">
                 {comparados.map((item) => (
                   <li key={item.cod_ine}>
                     <div><strong>{item.nombre}</strong><span>{item.provincia}</span></div>
@@ -969,17 +1035,27 @@ function App() {
           ))}
           {seccion === 'Ranking' && (
             <section className="informe-comparacion" aria-labelledby="titulo-ranking">
-              <div className="cabecera-informe">
-                <h2 id="titulo-ranking">Ranking por actividad</h2>
+              <div className="cabecera-ranking-configuracion">
+                <header className="cabecera-ranking-titulo">
+                  <span className="cabecera-ranking-icono"><Icono nombre="ranking" /></span>
+                  <div>
+                    <h2 id="titulo-ranking">Ranking por actividad</h2>
+                    <p>Encuentra municipios según las necesidades de tu inversión.</p>
+                  </div>
+                </header>
+                <div className="cabecera-ranking-filtros">
+                  <h3><Icono nombre="inversion" /> Configuración de búsqueda</h3>
+                  {selectorActividad('actividad-ranking')}
+                  {actividad && <ConfiguracionApetito key={actividad} id="apetito-ranking" actividad={actividad}
+                    niveles={nivelesApetito} vista={vistaApetito} onNiveles={setNivelesApetito} onVista={setVistaApetito} />}
+                </div>
               </div>
-              {selectorActividad('actividad-ranking')}
-              {actividad && <ConfiguracionApetito key={actividad} id="apetito-ranking" actividad={actividad}
-                niveles={nivelesApetito} vista={vistaApetito} onNiveles={setNivelesApetito} onVista={setVistaApetito} />}
               {actividad ? (
                 <RankingActividad key={actividad + consultaRiesgo} actividad={actividad} consultaRiesgo={consultaRiesgo} onVerFicha={seleccionar}
                   onComparar={agregar} estaGuardado={estaGuardado} comparacionLlena={comparados.length >= 3} />
               ) : (
-                <p className="nota-pequena">Elige una actividad evaluable para consultar el ranking.</p>
+                <PantallaSinMunicipios icono="ranking" titulo="Descubre ubicaciones candidatas"
+                  descripcion="Selecciona un sector y una actividad arriba para ordenar los municipios según tus criterios de inversión." />
               )}
             </section>
           )}
@@ -990,6 +1066,7 @@ function App() {
         Asistente SiteWise
       </button>
       <dialog id="panel-asistente" ref={panelAsistente} className="chatbot-sitewise" popover="manual"
+        data-con-respuesta={tieneRespuestaAsistente}
         aria-labelledby="titulo-panel-asistente"
         onKeyDown={(evento) => {
           if (evento.key === 'Escape') evento.currentTarget.hidePopover()
@@ -1009,7 +1086,7 @@ function App() {
           </button>
         </div>
         {mensajesAsistente.length > 0 && (
-          <section className="historial-asistente" aria-label="Historial de conversación" aria-live="polite">
+          <section ref={historialAsistente} className="historial-asistente" aria-label="Historial de conversación" aria-live="polite">
             {mensajesAsistente.map((mensaje) => (
               <article key={mensaje.id} className={`mensaje-chat mensaje-${mensaje.rol}`}>
                 <strong>{mensaje.rol === 'usuario' ? 'Tú' : 'SiteWise'}</strong>
@@ -1040,21 +1117,24 @@ function App() {
             {enviandoAsistente && (
               <p className="mensaje-cargando" role="status">SiteWise está preparando la respuesta…</p>
             )}
-            <div ref={finalConversacion} />
           </section>
         )}
-        <label htmlFor="pregunta-asistente">Tu pregunta</label>
-        <textarea id="pregunta-asistente" name="pregunta" rows={3} required maxLength={2000}
-          ref={campoPreguntaAsistente}
-          disabled={enviandoAsistente}
-          value={preguntaAsistente} onChange={(evento) => setPreguntaAsistente(evento.target.value)}
-          aria-describedby="estado-envio-asistente" />
-        <p id="estado-envio-asistente">Al enviar la consulta y el contexto recuperado se procesan en Groq.</p>
-        <button type="submit" disabled={!preguntaAsistente.trim() || enviandoAsistente}>Enviar</button>
+        <div className="compositor-asistente">
+          <label htmlFor="pregunta-asistente">Tu pregunta</label>
+          <textarea id="pregunta-asistente" name="pregunta" rows={tieneRespuestaAsistente ? 2 : 3} required maxLength={2000}
+            ref={campoPreguntaAsistente}
+            disabled={enviandoAsistente}
+            value={preguntaAsistente} onChange={(evento) => setPreguntaAsistente(evento.target.value)}
+            aria-describedby="estado-envio-asistente" />
+          <p id="estado-envio-asistente">Al enviar la consulta y el contexto recuperado se procesan en Groq.</p>
+          <button type="submit" disabled={!preguntaAsistente.trim() || enviandoAsistente}>Enviar</button>
+        </div>
         {enviandoAsistente && mensajesAsistente.length === 0 && <p role="status">Preparando la respuesta…</p>}
         {errorAsistente && <p role="alert">{errorAsistente}</p>}
       </form>
-      <ul className="preguntas-asistente" role="list" aria-label="Preguntas de ejemplo">
+      <details className="ejemplos-asistente" open={!tieneRespuestaAsistente}>
+        <summary>Preguntas de ejemplo</summary>
+        <ul className="preguntas-asistente" role="list" aria-label="Preguntas de ejemplo">
         {[
           municipio
             ? `Si mi empresa necesita bastante agua, ¿qué tendría que comprobar antes de instalarme en ${municipio.nombre}?`
@@ -1075,7 +1155,8 @@ function App() {
             </button>
           </li>
         ))}
-      </ul>
+        </ul>
+      </details>
       </dialog>
     </>
   )
