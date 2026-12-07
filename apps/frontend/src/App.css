@@ -1343,7 +1343,7 @@ dialog.chatbot-sitewise[data-con-respuesta="true"] .compositor-asistente p { gri
 }
 
 .notas-actividad dt,
-.notas-actividad dd span {
+.notas-actividad dd > span {
   color: var(--text-secondary);
   font-size: 0.875rem;
 }
@@ -1352,9 +1352,25 @@ dialog.chatbot-sitewise[data-con-respuesta="true"] .compositor-asistente p { gri
   margin: 4px 0 0;
 }
 
-.notas-actividad dd span {
+.notas-actividad dd > span {
   display: block;
 }
+
+.titulo-nota-evaluada { display: flex; align-items: center; gap: 7px; }
+.info-nota-evaluada { display: inline-grid; place-items: center; flex: 0 0 24px; width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 1px solid currentColor; color: var(--accent); background: transparent; font-size: .85rem; font-weight: 700; }
+.info-nota-evaluada:hover:not(:disabled) { background: var(--accent); color: white; }
+.resumen-actividad-evaluacion { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; color: var(--accent); }
+.resumen-actividad-evaluacion span { padding: 4px 10px; border-radius: 20px; background: var(--surface-raised); font-size: .85rem; }
+.resumen-actividad-evaluacion strong { font-size: 1.15rem; }
+.cambiar-actividad-evaluacion summary { cursor: pointer; color: var(--accent); font-size: .9rem; font-weight: 600; }
+.cambiar-actividad-evaluacion .campos-inversion { margin-block-start: 10px; }
+.evaluacion-detalle .acciones-informe-pdf { margin-block: 12px; }
+.evaluacion-detalle .notas-actividad > div { background: var(--surface); border: 1px solid var(--border); border-block-start: 3px solid var(--accent); padding: 15px; }
+.evaluacion-detalle .notas-actividad > .nota-riesgo { border-block-start-color: #a65c16; }
+.evaluacion-detalle .notas-actividad > .nota-atractivo { border-block-start-color: #13797a; }
+.evaluacion-detalle .notas-actividad dd > strong { font-size: 1.55rem; }
+.ventana-ayuda-criterio .cabecera-tolerancia-candidato h2 { font-size: 1.55rem; margin: 4px 0 0; }
+.evaluacion-detalle .evaluacion-criticos { background: #fff7eb; color: #854807; border-inline-start: 3px solid #bd782a; padding: 14px; border-radius: 8px; }
 
 .evaluaciones-comparadas {
   display: grid;

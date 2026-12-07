@@ -437,7 +437,7 @@ function App() {
     setVistaApetito('compatibles')
   }
 
-  function selectorActividad(id: string) {
+  function selectorActividad(id: string, compacta = false) {
     return (
       <ConfiguracionInversion id={id} actividades={actividadesApi.datos?.actividades ?? []}
         sector={sector} actividad={actividadSeleccionada} estado={actividadesApi.estado}
@@ -446,7 +446,7 @@ function App() {
           cambiarActividad('')
         }}
         onCambiarActividad={cambiarActividad}
-        aviso={actividadesApi.datos?.aviso} />
+        aviso={actividadesApi.datos?.aviso} compacta={compacta} />
     )
   }
 
@@ -736,14 +736,14 @@ function App() {
                     ))}
                   </dl>
                 )}
-                <section className="panel-actividad" aria-labelledby="titulo-evaluacion">
+                <section className="panel-actividad evaluacion-detalle" aria-labelledby="titulo-evaluacion">
                   <h3 id="titulo-evaluacion">Evaluación por actividad</h3>
-                  {selectorActividad('actividad-detalle')}
+                  {selectorActividad('actividad-detalle', true)}
                   {actividad && (
                     <div className="acciones-informe-pdf">
                       <button
                         type="button"
-                        className="boton-secundario"
+                        className="boton-principal"
                         disabled={generandoPdf}
                         onClick={async () => {
                           if (!municipio || !actividad || generandoPdf) return
@@ -794,7 +794,6 @@ function App() {
                   {evaluacionApi.estado === 'error' && <p role="alert">No se pudo obtener la evaluación de este municipio.</p>}
                   {evaluacionApi.datos && (
                     <>
-                      <p className="aviso-reglas">{avisoReglas(evaluacionApi.datos.evaluacion.tipo_aprobacion, evaluacionApi.datos.evaluacion.reglas_provisionales)}</p>
                       <EvaluacionMunicipal evaluacion={evaluacionApi.datos.evaluacion} datos={datosFicha} />
                       <p className="nota-actividad">{evaluacionApi.datos.aviso_alcance}</p>
                       <AvisoRevisionHumana />

@@ -1,3 +1,4 @@
+import { useId, useRef } from 'react'
 import type { DatosIndicadores } from './useIndicadores'
 import { estadosMinimos } from './useApiSitewise'
 import type { Evaluacion, Nota } from './useApiSitewise'
@@ -6,15 +7,29 @@ const puntos = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 })
 const porcentaje = new Intl.NumberFormat('es-ES', { style: 'percent', maximumFractionDigits: 0 })
 
 function NotaEvaluada({ titulo, nota }: { titulo: string; nota: Nota }) {
+  const ventana = useRef<HTMLDialogElement>(null)
+  const id = useId()
+  const riesgo = titulo === 'Riesgo relativo'
   return (
-    <div>
-      <dt>{titulo}</dt>
+    <div className={riesgo ? 'nota-riesgo' : 'nota-atractivo'}>
+      <dt className="titulo-nota-evaluada">{titulo}
+        <button type="button" className="info-nota-evaluada" aria-label={`Qué significa ${titulo.toLowerCase()}`} aria-haspopup="dialog" onClick={() => ventana.current?.showModal()}>i</button>
+      </dt>
       <dd>
         <strong>{nota.nota === null ? (nota.estado === 'sin_reglas' ? 'Sin reglas' : 'No evaluable') : puntos.format(nota.nota) + ' / 100'}</strong>
         {nota.estado !== 'sin_reglas' && (
           <span>{nota.estado === 'calculada_parcial' && 'Nota parcial · '}Cobertura ponderada: {porcentaje.format(nota.confianza)}</span>
         )}
         {nota.motivo && <span>{nota.motivo}</span>}
+        <dialog ref={ventana} className="ventana-ayuda-criterio" aria-labelledby={id}>
+          <header className="cabecera-tolerancia-candidato">
+            <div><p>Entiende las puntuaciones</p><h2 id={id}>{titulo}</h2></div>
+            <form method="dialog"><button type="submit" autoFocus>Cerrar <span aria-hidden="true">×</span></button></form>
+          </header>
+          <p className="explicacion-criterio-texto">{riesgo ? 'Compara los factores de riesgo de este municipio con los de otros municipios para la misma actividad.' : 'Compara las condiciones favorables de este municipio para desarrollar la actividad elegida con las de otros municipios.'}</p>
+          <div className="indicadores-ayuda-criterio"><strong>Cómo interpretar la nota (0–100)</strong><p>{riesgo ? 'Cuanto mayor sea la puntuación, mayor es el riesgo relativo según los indicadores y sus pesos.' : 'Cuanto mayor sea la puntuación, más favorables son las condiciones según los indicadores y sus pesos.'}</p></div>
+          <p className="nota-actividad">{riesgo ? 'No es una probabilidad de sufrir daños ni una garantía de seguridad.' : 'No garantiza la disponibilidad de suelo ni la viabilidad de una inversión.'} Comprueba también la cobertura de datos y los requisitos mínimos.</p>
+        </dialog>
       </dd>
     </div>
   )
