@@ -692,14 +692,14 @@ function App() {
                     <p><strong>{fichaApi.datos.perfil?.nombre ?? 'Sin perfil disponible'}</strong></p>
                     {fichaApi.datos.perfil?.descripcion && <p className="nota-actividad">{fichaApi.datos.perfil.descripcion}</p>}
                     {fichaApi.datos.perfil && (
-                      <section aria-labelledby="titulo-municipios-parecidos">
-                        <h4 id="titulo-municipios-parecidos">Municipios parecidos</h4>
-                        <p className="nota-actividad">Comparten perfil territorial. Las distancias son en línea recta.</p>
+                      <section className="seccion-municipios-similares" aria-labelledby="titulo-municipios-parecidos">
+                        <h4 id="titulo-municipios-parecidos"><Icono nombre="pin" /> Municipios parecidos</h4>
+                        <p className="nota-actividad">Comparten el mismo perfil territorial y se muestran por proximidad en línea recta.</p>
                         {similaresApi.estado === 'cargando' && <p role="status">Buscando municipios parecidos…</p>}
                         {similaresApi.estado === 'error' && <p role="status">No se pudieron cargar los municipios parecidos.</p>}
                         {similaresApi.datos?.similares.length === 0 && <p>No se encontraron otros municipios con este perfil.</p>}
                         {similaresApi.datos && similaresApi.datos.similares.length > 0 && (
-                          <ul className="municipios-comparados" role="list">
+                          <ul className="municipios-similares" role="list">
                             {similaresApi.datos.similares.map((item) => {
                               const guardado = estaGuardado(item)
                               const listaLlena = comparados.length >= 3
@@ -707,15 +707,15 @@ function App() {
                                 ? 'Comparación completa'
                                 : 'Añadir a comparar'
                               return (
-                                <li key={item.cod_ine}>
-                                  <div>
-                                    <strong>{item.nombre}</strong>
-                                    <span>{item.provincia}{item.distancia_km !== null &&
-                                      ` · ${item.distancia_km.toLocaleString('es-ES', { maximumFractionDigits: 1 })} km`}</span>
+                                <li key={item.cod_ine} className="tarjeta-municipio-similar" data-guardado={guardado}>
+                                  <div className="distancia-municipio-similar">
+                                    <Icono nombre="pin" /> <strong>{item.distancia_km === null ? 'Sin distancia' : `${item.distancia_km.toLocaleString('es-ES', { maximumFractionDigits: 1 })} km`}</strong>
                                   </div>
+                                  <strong className="nombre-municipio-similar">{item.nombre}</strong>
+                                  <span className="provincia-municipio-similar">{item.provincia}</span>
                                   <button type="button" disabled={guardado || listaLlena}
                                     onClick={() => agregar(item)} aria-label={`${accion}: ${item.nombre}`}>
-                                    {accion}
+                                    <Icono nombre="comparar" /> {accion}
                                   </button>
                                 </li>
                               )

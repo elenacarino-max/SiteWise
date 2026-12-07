@@ -1534,6 +1534,42 @@ dialog.chatbot-sitewise[data-con-respuesta="true"] .compositor-asistente p { gri
   font-size: 0.875rem;
 }
 
+.seccion-municipios-similares {
+  border-block-start: 1px solid var(--border);
+  margin-block-start: 16px;
+  padding-block-start: 14px;
+}
+.seccion-municipios-similares h4 { display: flex; align-items: center; gap: 7px; color: var(--accent); }
+.municipios-similares {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 10px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.tarjeta-municipio-similar {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 5px;
+  min-inline-size: 0;
+  padding: 12px;
+  background: color-mix(in srgb, var(--accent) 4%, var(--surface));
+  border: 1px solid var(--border);
+  border-block-start: 3px solid var(--accent);
+  border-radius: 9px;
+}
+.distancia-municipio-similar { display: inline-flex; align-items: center; gap: 5px; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 4px 9px; color: var(--accent); font-size: .82rem; font-variant-numeric: tabular-nums; }
+.distancia-municipio-similar .icono { inline-size: 15px; block-size: 15px; }
+.nombre-municipio-similar { color: var(--accent); font-size: 1.06rem; overflow-wrap: anywhere; line-height: 1.25; min-block-size: 2.5em; }
+.provincia-municipio-similar { color: var(--text-secondary); font-size: .85rem; }
+.tarjeta-municipio-similar button { display: flex; align-items: center; justify-content: center; gap: 6px; margin-block-start: auto; inline-size: 100%; padding: 7px 8px; min-block-size: 40px; font-size: .85rem; font-weight: 650; color: var(--accent); background: var(--surface); border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
+.tarjeta-municipio-similar button .icono { inline-size: 17px; block-size: 17px; flex: 0 0 auto; }
+.tarjeta-municipio-similar button:hover:not(:disabled) { background: var(--accent); color: var(--surface); }
+.tarjeta-municipio-similar button:disabled { color: var(--text-secondary); border-color: var(--border); background: var(--surface-raised); }
+.tarjeta-municipio-similar[data-guardado="true"] { border-block-start-color: #18764b; }
+
 .seleccion-comparacion > li {
   flex-direction: column;
   flex-wrap: nowrap;
