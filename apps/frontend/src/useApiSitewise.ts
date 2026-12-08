@@ -5,7 +5,7 @@ export type TipoAprobacion = 'firmadas_piloto' | 'aprobadas_internamente' | 'pen
 export type Actividad = { actividad: string; estado_reglas: string; version_reglas: string; tipo_aprobacion?: TipoAprobacion | null }
 
 export function avisoReglas(tipo?: TipoAprobacion | null, provisionales = false) {
-  if (tipo === 'firmadas_piloto') return 'Reglas firmadas del piloto.'
+  if (tipo === 'firmadas_piloto') return 'Evaluación orientativa con criterios específicos para esta actividad.'
   if (tipo === 'aprobadas_internamente') return 'Criterios preliminares aprobados por el equipo. Calibración sectorial externa pendiente.'
   if (provisionales || tipo === 'pendientes') return 'Evaluación orientativa con reglas pendientes de aprobación.'
   return ''
