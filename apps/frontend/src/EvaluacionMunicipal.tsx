@@ -1,15 +1,27 @@
 import { useId, useRef } from 'react'
 import type { DatosIndicadores } from './useIndicadores'
+import { nombreIndicadorCnih } from './useIndicadores'
 import { estadosMinimos } from './useApiSitewise'
 import type { Evaluacion, Nota } from './useApiSitewise'
 
 const puntos = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 })
 const porcentaje = new Intl.NumberFormat('es-ES', { style: 'percent', maximumFractionDigits: 0 })
 
-function NotaEvaluada({ titulo, nota }: { titulo: string; nota: Nota }) {
+function NotaEvaluada({ titulo, nota, datos, mostrarDesglose = false }: {
+  titulo: string; nota: Nota; datos?: DatosIndicadores | null; mostrarDesglose?: boolean
+}) {
   const ventana = useRef<HTMLDialogElement>(null)
   const id = useId()
   const riesgo = titulo === 'Riesgo relativo'
+  const utilizados = mostrarDesglose && nota.nota !== null
+    ? nota.componentes.filter((componente) => componente.usado) : []
+  const pesoTotal = utilizados.reduce((total, componente) => total + componente.peso, 0)
+  const aportes = pesoTotal > 0 ? utilizados.flatMap((componente) => {
+    if (componente.percentil === null) return []
+    const puntosIndicador = componente.sentido === 'inversa' ? 100 - componente.percentil : componente.percentil
+    return [{ ...componente, aporte: puntosIndicador * componente.peso / pesoTotal }]
+  }).sort((a, b) => b.aporte - a.aporte) : []
+  const cifra = nota.nota === null ? (nota.estado === 'sin_reglas' ? 'Sin reglas' : 'No evaluable') : puntos.format(nota.nota) + ' / 100'
   return (
     <div className={riesgo ? 'nota-riesgo' : 'nota-atractivo'}>
       <dt className="titulo-nota-evaluada">{titulo}
@@ -18,7 +30,10 @@ function NotaEvaluada({ titulo, nota }: { titulo: string; nota: Nota }) {
         </button>
       </dt>
       <dd>
-        <strong>{nota.nota === null ? (nota.estado === 'sin_reglas' ? 'Sin reglas' : 'No evaluable') : puntos.format(nota.nota) + ' / 100'}</strong>
+        {aportes.length > 0 ? (
+          <button type="button" className="nota-desglosable" aria-label={`${cifra}, ver desglose de ${titulo.toLowerCase()}`}
+            aria-haspopup="dialog" onClick={() => ventana.current?.showModal()}>{cifra}</button>
+        ) : <strong>{cifra}</strong>}
         {nota.estado === 'calculada_parcial' && <span>Nota provisional. Hay datos para el {porcentaje.format(nota.confianza)} de la evaluación.</span>}
         {nota.estado === 'calculada' && <span>Hay datos para todos los criterios de la nota.</span>}
         {nota.estado === 'no_evaluable' && <span>Faltan datos para calcular la nota.</span>}
@@ -27,6 +42,22 @@ function NotaEvaluada({ titulo, nota }: { titulo: string; nota: Nota }) {
             <div><p>Entiende las puntuaciones</p><h2 id={id}>{titulo}</h2></div>
             <form method="dialog"><button type="submit" autoFocus>Cerrar <span aria-hidden="true">×</span></button></form>
           </header>
+          {aportes.length > 0 && (
+            <section className="indicadores-ayuda-criterio">
+              <h3>Qué explica el {cifra}</h3>
+              <p>Estos son los indicadores que entraron en la nota, ordenados por los puntos que aportan.</p>
+              <ul>{aportes.map(({ id_indicador, aporte, valor, aproximado }) => {
+                const indicador = datos?.indicadores[id_indicador]
+                const nombre = id_indicador === 'eventos_cnih_2000_2023_n' ? nombreIndicadorCnih : indicador?.nombre ?? id_indicador.replaceAll('_', ' ')
+                return (
+                  <li key={id_indicador}>
+                    <strong>{nombre}</strong>{' · '}{puntos.format(aporte)} puntos de la nota
+                    {valor != null && indicador?.unidad && <div>Dato del municipio: {puntos.format(valor)} {indicador.unidad}{aproximado ? ' (aproximado)' : ''}</div>}
+                  </li>
+                )
+              })}</ul>
+            </section>
+          )}
           <p className="explicacion-criterio-texto">{riesgo ? 'Compara los factores de riesgo de este municipio con los de otros municipios para la misma actividad.' : 'Compara las condiciones favorables de este municipio para desarrollar la actividad elegida con las de otros municipios.'}</p>
           <div className="indicadores-ayuda-criterio"><strong>Cómo interpretar la nota (0–100)</strong><p>{riesgo ? 'Cuanto mayor sea la puntuación, mayor es el riesgo relativo según los indicadores y sus pesos.' : 'Cuanto mayor sea la puntuación, más favorables son las condiciones según los indicadores y sus pesos.'}</p></div>
           <p className="nota-actividad">{riesgo ? 'No es una probabilidad de sufrir daños ni una garantía de seguridad.' : 'No garantiza la disponibilidad de suelo ni la viabilidad de una inversión.'} Comprueba también la cobertura de datos y los requisitos mínimos.</p>
@@ -82,8 +113,8 @@ export default function EvaluacionMunicipal({ evaluacion, datos, compacta = fals
   return (
     <>
       <dl className="notas-actividad">
-        <NotaEvaluada titulo="Riesgo relativo" nota={evaluacion.riesgo} />
-        <NotaEvaluada titulo="Atractivo relativo" nota={evaluacion.atractivo} />
+        <NotaEvaluada titulo="Riesgo relativo" nota={evaluacion.riesgo} datos={datos} mostrarDesglose={compacta} />
+        <NotaEvaluada titulo="Atractivo relativo" nota={evaluacion.atractivo} datos={datos} mostrarDesglose={compacta} />
         <div>
           <dt>Mínimos del modelo</dt>
           <dd><strong>{estadosMinimos[evaluacion.cumple_minimos]}</strong></dd>
