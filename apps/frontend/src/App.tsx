@@ -9,7 +9,7 @@ import type { NivelesApetito, VistaApetito } from './apetito'
 import EvaluacionMunicipal, { AvisoRevisionHumana } from './EvaluacionMunicipal'
 import { avisoReglas, estadosMinimos, preguntarAsistente, useApiSitewise, useFichaMunicipal } from './useApiSitewise'
 import type { ActividadesApi, ComparacionApi, EvaluacionApi, MapaActividadApi, RespuestaAsistente } from './useApiSitewise'
-import { adaptarFicha, formatearIndicador, useIndicadores } from './useIndicadores'
+import { adaptarFicha, formatearIndicador, nombreIndicadorCnih, useIndicadores } from './useIndicadores'
 import type { DatosIndicadores } from './useIndicadores'
 import gruposIndicadores from './gruposIndicadores.json'
 import { capasMapa, notaDeMapa, tonosMapa } from './capasMapa'
@@ -639,13 +639,20 @@ function App() {
                               ? 'Una nota más alta indica mayor riesgo.'
                               : 'Una nota más alta indica mayor atractivo para la actividad.'}
                             {Boolean(mapaActividadApi.datos.criterios?.[capaMapa.dimension]?.length) && (
-                              <> <strong>Indicadores:</strong> {mapaActividadApi.datos.criterios?.[capaMapa.dimension]?.join(' · ')}.</>
+                              <> <strong>Indicadores:</strong> {mapaActividadApi.datos.criterios?.[capaMapa.dimension]
+                                ?.map((etiqueta) => /\bCNIH\b|^eventos_cnih_2000_2023_n$/i.test(etiqueta) ? nombreIndicadorCnih : etiqueta)
+                                .join(' · ')}.</>
                             )}
                           </p>
                           <p>Escala relativa de 0 a 100. {avisoReglas(mapaActividadApi.datos.tipo_aprobacion, mapaActividadApi.datos.reglas_provisionales)}</p>
                         </>
                       )}
-                      {capaMapa.dimension && mapaActividadApi.datos && <p>{mapaActividadApi.datos.aviso_alcance}</p>}
+                      {capaMapa.dimension && mapaActividadApi.datos && (
+                        <details className="explicacion-evaluacion">
+                          <summary>Cómo interpretar esta capa</summary>
+                          <p>{mapaActividadApi.datos.aviso_alcance}</p>
+                        </details>
+                      )}
                     </div>
                   )}
                 </div>
