@@ -47,6 +47,8 @@ export type Nota = {
   componentes: {
     id_indicador: string
     peso: number
+    sentido: string
+    valor?: number | null
     percentil: number | null
     usado: boolean
     aproximado: boolean
