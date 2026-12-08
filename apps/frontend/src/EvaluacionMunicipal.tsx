@@ -19,10 +19,9 @@ function NotaEvaluada({ titulo, nota }: { titulo: string; nota: Nota }) {
       </dt>
       <dd>
         <strong>{nota.nota === null ? (nota.estado === 'sin_reglas' ? 'Sin reglas' : 'No evaluable') : puntos.format(nota.nota) + ' / 100'}</strong>
-        {nota.estado !== 'sin_reglas' && (
-          <span>{nota.estado === 'calculada_parcial' && 'Nota parcial · '}Cobertura ponderada: {porcentaje.format(nota.confianza)}</span>
-        )}
-        {nota.motivo && <span>{nota.motivo}</span>}
+        {nota.estado === 'calculada_parcial' && <span>Nota provisional. Hay datos para el {porcentaje.format(nota.confianza)} de la evaluación.</span>}
+        {nota.estado === 'calculada' && <span>Hay datos para todos los criterios de la nota.</span>}
+        {nota.estado === 'no_evaluable' && <span>Faltan datos para calcular la nota.</span>}
         <dialog ref={ventana} className="ventana-ayuda-criterio" aria-labelledby={id}>
           <header className="cabecera-tolerancia-candidato">
             <div><p>Entiende las puntuaciones</p><h2 id={id}>{titulo}</h2></div>
@@ -31,6 +30,8 @@ function NotaEvaluada({ titulo, nota }: { titulo: string; nota: Nota }) {
           <p className="explicacion-criterio-texto">{riesgo ? 'Compara los factores de riesgo de este municipio con los de otros municipios para la misma actividad.' : 'Compara las condiciones favorables de este municipio para desarrollar la actividad elegida con las de otros municipios.'}</p>
           <div className="indicadores-ayuda-criterio"><strong>Cómo interpretar la nota (0–100)</strong><p>{riesgo ? 'Cuanto mayor sea la puntuación, mayor es el riesgo relativo según los indicadores y sus pesos.' : 'Cuanto mayor sea la puntuación, más favorables son las condiciones según los indicadores y sus pesos.'}</p></div>
           <p className="nota-actividad">{riesgo ? 'No es una probabilidad de sufrir daños ni una garantía de seguridad.' : 'No garantiza la disponibilidad de suelo ni la viabilidad de una inversión.'} Comprueba también la cobertura de datos y los requisitos mínimos.</p>
+          {nota.estado === 'calculada_parcial' && <p className="nota-actividad">El porcentaje tiene en cuenta la importancia de cada criterio en la nota. Usa la nota provisional con cautela al comparar municipios.</p>}
+          {nota.motivo && <p className="nota-actividad">{nota.motivo}</p>}
         </dialog>
       </dd>
     </div>
