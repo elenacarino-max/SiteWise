@@ -96,6 +96,7 @@ export type FilaMapaApi = {
 
 export type MapaActividadApi = {
   filas: FilaMapaApi[]
+  criterios?: { riesgo?: string[]; atractivo?: string[] }
   resumen_apetito?: Record<string, number> | null
   reglas_provisionales: boolean
   tipo_aprobacion?: TipoAprobacion | null

@@ -71,6 +71,14 @@ def test_mapa_con_filtro(cliente_con_reglas):
     assert {f["cod_ine"] for f in cuerpo["filas"]} == {"01001", "28001"}
 
 
+def test_mapa_explica_criterios_por_dimension_incluso_sin_municipios(cliente_con_reglas):
+    criterios = {"riesgo": ["Estrés hídrico"], "atractivo": ["Suelo industrial", "Distancia a autovía"]}
+    assert cliente_con_reglas.get(MAPA).json()["criterios"] == criterios
+    cuerpo = cliente_con_reglas.get(MAPA, params={"provincia": "inexistente"}).json()
+    assert cuerpo["total"] == 0
+    assert cuerpo["criterios"] == criterios
+
+
 @pytest.mark.parametrize("ruta", ["ranking", "mapa"])
 def test_actividad_inexistente(cliente_con_reglas, ruta):
     r = cliente_con_reglas.get(f"/actividades/no_existe/{ruta}")
