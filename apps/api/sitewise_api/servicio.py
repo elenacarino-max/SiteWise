@@ -340,10 +340,22 @@ class Servicio:
         filtradas = self._filtrar(actividad, provincia, ccaa, cumple_minimos)
         filtradas, resumen = self.filtrar_apetito(filtradas, niveles, vista)
         version, provisionales = self._estado_reglas(actividad)
+        criterios: dict[str, list[str]] = {"riesgo": [], "atractivo": []}
+        for regla in self.reglas.de(actividad):
+            if not regla.puntuable:
+                continue
+            indicador = regla.id_indicador
+            nombre = None
+            if indicador in self.repo.indicadores.index:
+                nombre = self.repo.indicadores.loc[indicador].get("nombre")
+            etiqueta = nombre.strip() if isinstance(nombre, str) and nombre.strip() else indicador
+            if etiqueta not in criterios[regla.uso]:
+                criterios[regla.uso].append(etiqueta)
         return RespuestaMapa(
             actividad=actividad,
             total=len(filtradas),
             filas=filtradas,
+            criterios=criterios,
             resumen_apetito=resumen,
             version_reglas=version,
             reglas_provisionales=provisionales,
