@@ -23,6 +23,10 @@ export type RespuestaRanking = {
 }
 
 const porPagina = 20
+const opcionesOrden = [
+  { valor: 'atractivo', nombre: 'Atractivo relativo', sentido: 'De mayor a menor' },
+  { valor: 'riesgo', nombre: 'Riesgo relativo', sentido: 'De menor a mayor' },
+] as const
 
 export default function RankingActividad({ actividad, consultaRiesgo, onVerFicha, onComparar, estaGuardado, comparacionLlena }: {
   actividad: string
@@ -33,7 +37,7 @@ export default function RankingActividad({ actividad, consultaRiesgo, onVerFicha
   comparacionLlena: boolean
 }) {
   const [dimension, setDimension] = useState<Dimension>('atractivo')
-  const [pagina, setPagina] = useState(0)
+  const [{ pagina, totalConocido }, setPaginacion] = useState({ pagina: 0, totalConocido: 0 })
   const params = new URLSearchParams({
     ordenar_por: dimension,
     limite: String(porPagina),
@@ -42,21 +46,32 @@ export default function RankingActividad({ actividad, consultaRiesgo, onVerFicha
   for (const [clave, valor] of new URLSearchParams(consultaRiesgo)) params.set(clave, valor)
   const resultado = useApiSitewise<RespuestaRanking>(`/actividades/${encodeURIComponent(actividad)}/ranking?${params}`)
   const ranking = resultado.datos
+  const total = ranking?.total ?? totalConocido
+  const totalPaginas = Math.ceil(total / porPagina)
+  const paginaActual = pagina + 1
+  const inicioPaginas = Math.max(1, Math.min(paginaActual - 2, totalPaginas - 4))
+  const paginas = Array.from({ length: Math.min(totalPaginas, 5) }, (_, indice) => inicioPaginas + indice)
+  if (inicioPaginas > 1) paginas.unshift(1)
+  if (paginas.length && paginas[paginas.length - 1] < totalPaginas) paginas.push(totalPaginas)
   const estadoReglas = avisoReglas(ranking?.tipo_aprobacion, ranking?.reglas_provisionales)
   const nombreDimension = dimension === 'atractivo' ? 'Atractivo relativo' : 'Riesgo relativo'
 
   return (
     <div className="ranking-actividad">
-      <div className="selector-actividad">
-        <label htmlFor="dimension-ranking">Ordenar por</label>
-        <select id="dimension-ranking" value={dimension} onChange={(evento) => {
-          setDimension(evento.target.value === 'riesgo' ? 'riesgo' : 'atractivo')
-          setPagina(0)
-        }}>
-          <option value="atractivo">Atractivo relativo · de mayor a menor</option>
-          <option value="riesgo">Riesgo relativo · de menor a mayor</option>
-        </select>
-      </div>
+      <fieldset className="orden-ranking">
+        <legend>Ordenar por</legend>
+        <div className="opciones-orden-ranking">
+          {opcionesOrden.map(({ valor, nombre, sentido }) => (
+            <label key={valor} className="opcion-orden-ranking">
+              <input type="radio" name="dimension-ranking" checked={dimension === valor} onChange={() => {
+                setDimension(valor)
+                setPaginacion({ pagina: 0, totalConocido: 0 })
+              }} />
+              <span><strong>{nombre}</strong><small>{sentido}</small></span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
       {resultado.estado === 'error' && <p role="alert">No se pudo cargar el ranking de esta actividad.</p>}
       {estadoReglas && <p className="aviso-reglas">{estadoReglas}</p>}
       <ResumenApetito resumen={ranking?.resumen_apetito} />
@@ -105,11 +120,15 @@ export default function RankingActividad({ actividad, consultaRiesgo, onVerFicha
                     </td>
                     {consultaRiesgo && <td>{fila.apetito_estado && nombreEstadoApetito(fila.apetito_estado)}</td>}
                     <td><div className="acciones-municipio">
-                      <button type="button" aria-label={`Ver ficha de ${fila.nombre}`} onClick={() => onVerFicha(municipio)}>Ver ficha</button>
-                      <button type="button" aria-label={`${guardado ? 'En la comparación' : 'Añadir a comparar'}: ${fila.nombre}`}
-                        disabled={guardado || comparacionLlena} onClick={() => onComparar(municipio)}>
-                        {guardado ? 'En la comparación' : 'Añadir a comparar'}
-                      </button>
+                      <button className="accion-ficha-ranking" type="button" aria-label={`Ver ficha de ${fila.nombre}`} onClick={() => onVerFicha(municipio)}>Ver ficha <span aria-hidden="true">↗</span></button>
+                      {guardado ? (
+                        <span className="estado-comparacion-ficha"><span aria-hidden="true">✓</span> En la comparación</span>
+                      ) : (
+                        <button className="accion-comparar-ranking" type="button" aria-label={`Añadir a comparar: ${fila.nombre}`}
+                          disabled={comparacionLlena} onClick={() => onComparar(municipio)}>
+                          <span aria-hidden="true">+</span> Añadir a comparar
+                        </button>
+                      )}
                     </div></td>
                   </tr>
                 )
@@ -118,13 +137,18 @@ export default function RankingActividad({ actividad, consultaRiesgo, onVerFicha
           </table>
         </div>
       )}
-      {(pagina > 0 || (ranking && ranking.total > porPagina)) && (
-        <div className="paginacion-ranking" role="group" aria-label="Paginación del ranking">
-          <button type="button" disabled={pagina === 0 || resultado.estado === 'cargando'}
-            onClick={() => setPagina(pagina - 1)}>Anterior</button>
-          <button type="button" disabled={!ranking || (pagina + 1) * porPagina >= ranking.total}
-            onClick={() => setPagina(pagina + 1)}>Siguiente</button>
-        </div>
+      {totalPaginas > 1 && (
+        <nav className="paginacion-ranking" aria-label="Páginas del ranking">
+          {paginas.map((numero, indice) => (
+            <span className="pagina-ranking" key={numero}>
+              {indice > 0 && numero - paginas[indice - 1] > 1 && <span aria-hidden="true">…</span>}
+              <button type="button" aria-label={`Página ${numero}`} aria-current={numero === paginaActual ? 'page' : undefined}
+                onClick={() => {
+                  if (numero !== paginaActual) setPaginacion({ pagina: numero - 1, totalConocido: total })
+                }}>{numero}</button>
+            </span>
+          ))}
+        </nav>
       )}
       {comparacionLlena && <p className="nota-actividad">Ya hay tres municipios en Comparar. Quita uno para añadir otro.</p>}
       {ranking && <p className="nota-actividad">{ranking.aviso_alcance}</p>}

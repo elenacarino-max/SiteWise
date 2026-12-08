@@ -1163,7 +1163,7 @@ dialog.chatbot-sitewise[data-con-respuesta="true"] .compositor-asistente p { gri
   color: var(--text-secondary);
 }
 
-.estado-vacio ul {
+.estado-vacio-contenido > ul {
   display: grid;
   gap: 8px;
   margin: 0;
@@ -1172,13 +1172,13 @@ dialog.chatbot-sitewise[data-con-respuesta="true"] .compositor-asistente p { gri
   font-weight: 600;
 }
 
-.estado-vacio li {
+.estado-vacio-contenido > ul > li {
   display: flex;
   align-items: baseline;
   gap: 10px;
 }
 
-.estado-vacio li::before {
+.estado-vacio-contenido > ul > li::before {
   content: '';
   flex: none;
   inline-size: 7px;
@@ -1276,7 +1276,82 @@ dialog.chatbot-sitewise[data-con-respuesta="true"] .compositor-asistente p { gri
 .acciones-ficha {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 12px;
+}
+
+.boton-descargar-comparativa {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding-inline: 14px;
+}
+
+.buscador-municipal-directo {
+  display: grid;
+  gap: 6px;
+  inline-size: min(100%, 34rem);
+  margin-block: 12px;
+}
+.buscador-municipal-directo label { font-weight: 650; }
+.buscador-municipal-directo input {
+  appearance: none;
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 48px;
+  padding-block: 10px;
+  padding-inline-end: 14px;
+  border: 1px solid var(--border-control);
+  color: var(--text);
+  font: inherit;
+}
+.buscador-municipal-directo [role="status"]:empty { display: none; }
+.buscador-municipal-directo .resultados { margin: 0; padding: 4px; }
+.buscador-municipal-directo .resultados li { display: flex; flex-wrap: wrap; gap: 6px; }
+.buscador-municipal-directo .resultados li > button:first-child { flex: 1 1 12rem; }
+.buscador-municipal-directo .resultados .busqueda-accion-comparar {
+  width: auto;
+  align-content: center;
+  color: var(--accent);
+  font-weight: 650;
+}
+.busqueda-desplegable-ficha { margin-block: 8px 14px; }
+.busqueda-desplegable-ficha > summary { cursor: pointer; color: var(--accent); font-weight: 650; }
+
+.accion-volver-ficha,
+.accion-ver-comparacion,
+.estado-comparacion-ficha {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.accion-volver-ficha {
+  border-color: transparent;
+  background: transparent;
+  color: var(--accent);
+  font-weight: 650;
+}
+
+.accion-volver-ficha:hover { text-decoration: underline; }
+.acciones-ficha button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.contador-comparacion-ficha {
+  border-radius: 999px;
+  padding: 2px 7px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  font-size: .8em;
+  font-weight: 700;
+}
+
+.estado-comparacion-ficha {
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: #e7f4ed;
+  color: #15583b;
+  font-size: .875rem;
+  font-weight: 650;
 }
 
 .cifras-municipio {
@@ -1391,7 +1466,7 @@ dialog.chatbot-sitewise[data-con-respuesta="true"] .compositor-asistente p { gri
 }
 
 .evaluaciones-comparadas > section > h4,
-.seleccion-comparacion > li > div:first-child > strong,
+.identidad-tarjeta-comparar strong,
 .tabla-comparacion:not(.tabla-ranking) thead th:not(:first-child) {
   color: var(--accent);
   font-size: 1.25rem;
@@ -1583,7 +1658,24 @@ dialog.chatbot-sitewise[data-con-respuesta="true"] .compositor-asistente p { gri
 }
 .distancia-municipio-similar { display: inline-flex; align-items: center; gap: 5px; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 4px 9px; color: var(--accent); font-size: .82rem; font-variant-numeric: tabular-nums; }
 .distancia-municipio-similar .icono { inline-size: 15px; block-size: 15px; }
-.nombre-municipio-similar { color: var(--accent); font-size: 1.06rem; overflow-wrap: anywhere; line-height: 1.25; min-block-size: 2.5em; }
+.perfil-territorial-nombre { margin-block: 4px 12px; color: var(--accent); }
+.perfil-territorial-dimensiones {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 10px;
+  margin-block: 12px 8px;
+}
+.perfil-territorial-dimensiones > div {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-raised);
+}
+.perfil-territorial-dimensiones dt { font-weight: 650; color: var(--accent); }
+.perfil-territorial-dimensiones dd { margin: 3px 0 0; }
+.perfil-territorial-explicacion summary { cursor: pointer; color: var(--accent); font-weight: 650; }
+
+.nombre-municipio-similar { color: var(--accent); font-size: 1.06rem; overflow-wrap: anywhere; line-height: 1.25; }
 .provincia-municipio-similar { color: var(--text-secondary); font-size: .85rem; }
 .tarjeta-municipio-similar button { display: flex; align-items: center; justify-content: center; gap: 6px; margin-block-start: auto; inline-size: 100%; padding: 7px 8px; min-block-size: 40px; font-size: .85rem; font-weight: 650; color: var(--accent); background: var(--surface); border-color: color-mix(in srgb, var(--accent) 40%, var(--border)); }
 .tarjeta-municipio-similar button .icono { inline-size: 17px; block-size: 17px; flex: 0 0 auto; }
@@ -1596,6 +1688,10 @@ dialog.chatbot-sitewise[data-con-respuesta="true"] .compositor-asistente p { gri
   flex-wrap: nowrap;
   align-items: flex-start;
   justify-content: flex-start;
+  gap: 12px;
+  padding: 14px;
+  border-block-start: 3px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 4%, var(--surface));
 }
 
 .seleccion-comparacion > li > div:first-child {
@@ -1606,6 +1702,15 @@ dialog.chatbot-sitewise[data-con-respuesta="true"] .compositor-asistente p { gri
 .seleccion-comparacion .acciones-municipio {
   margin-block-start: auto;
 }
+
+.identidad-tarjeta-comparar { display: flex; align-items: flex-start; gap: 10px; }
+.identidad-tarjeta-comparar strong { display: block; }
+.identidad-tarjeta-comparar strong + span { line-height: 1.2; }
+.seleccion-comparacion .acciones-municipio button { display: inline-flex; align-items: center; gap: 6px; }
+.seleccion-comparacion .accion-ficha-comparar { color: var(--accent); background: var(--surface); font-weight: 650; }
+.seleccion-comparacion .accion-ficha-comparar:hover { color: var(--surface); background: var(--accent); }
+.seleccion-comparacion .accion-quitar-comparar { border-color: transparent; background: transparent; color: var(--text-secondary); }
+.seleccion-comparacion .accion-quitar-comparar:hover { color: var(--text); text-decoration: underline; }
 
 .acciones-municipio {
   display: flex;
@@ -1736,6 +1841,55 @@ dialog.chatbot-sitewise[data-con-respuesta="true"] .compositor-asistente p { gri
 
 .cabecera-ranking-filtros .tolerancia-ubicacion { margin-block-start: 12px; }
 
+.cabecera-ranking-filtros .accion-configurar-tolerancia {
+  border-color: #b8955b;
+  background: #f5ead7;
+  color: #624518;
+  font-weight: 650;
+}
+
+.cabecera-ranking-filtros .accion-configurar-tolerancia:hover { background: #ebd9b8; }
+
+.cabecera-ranking-filtros .accion-personalizar-tolerancia,
+.tabla-ranking .accion-ficha-ranking {
+  border-color: transparent;
+  background: transparent;
+  color: var(--accent);
+  font-weight: 650;
+}
+
+.cabecera-ranking-filtros .accion-personalizar-tolerancia:hover,
+.tabla-ranking .accion-ficha-ranking:hover { text-decoration: underline; }
+
+.orden-ranking { min-inline-size: 0; border: 0; padding: 0; margin: 0 0 12px; }
+.orden-ranking legend { font-weight: 700; margin-block-end: 6px; }
+.opciones-orden-ranking { display: flex; flex-wrap: wrap; gap: 8px; }
+.opcion-orden-ranking {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 12px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.opcion-orden-ranking input { accent-color: var(--accent); margin: 0; }
+.opcion-orden-ranking small { display: block; color: var(--text-secondary); }
+.opcion-orden-ranking:hover { border-color: var(--accent); }
+.opcion-orden-ranking:has(:checked) { border-color: var(--accent); background: var(--surface-raised); color: var(--accent); }
+.opcion-orden-ranking:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.tabla-ranking .acciones-municipio { align-items: center; gap: 6px; }
+.tabla-ranking .accion-comparar-ranking:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--surface-raised);
+  font-weight: 650;
+}
+.tabla-ranking .accion-comparar-ranking:hover:not(:disabled) { background: var(--accent); color: var(--surface); }
+
 .tabla-ranking th,
 .tabla-ranking td {
   min-inline-size: 120px;
@@ -1750,10 +1904,17 @@ dialog.chatbot-sitewise[data-con-respuesta="true"] .compositor-asistente p { gri
 
 .paginacion-ranking {
   display: flex;
+  flex-wrap: wrap;
   justify-content: end;
-  gap: 8px;
+  gap: 6px;
   margin-block-start: 12px;
 }
+
+.pagina-ranking { display: inline-flex; align-items: center; gap: 6px; }
+.pagina-ranking > span { color: var(--text-secondary); padding-inline: 3px; }
+.pagina-ranking button { min-inline-size: 40px; padding-inline: 8px; font-variant-numeric: tabular-nums; }
+.pagina-ranking button[aria-current="page"] { border-color: var(--accent); background: var(--accent); color: var(--surface); font-weight: 700; }
+.pagina-ranking button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
 @media (max-width: 600px) {
   #root {

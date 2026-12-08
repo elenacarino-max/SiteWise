@@ -124,8 +124,8 @@ export function ConfiguracionApetito({ id, actividad, niveles: aplicados, vista:
   if (!filtroActivo && !configurando) {
     return (
       <div className="tolerancia-ubicacion tolerancia-opcional">
-        <button type="button" onClick={() => setConfigurando(true)}>Configurar tolerancia al riesgo</button>
-        <button type="button" onClick={() => {
+        <button className="accion-configurar-tolerancia" type="button" onClick={() => setConfigurando(true)}>Configurar tolerancia al riesgo</button>
+        <button className="accion-personalizar-tolerancia" type="button" onClick={() => {
           onNiveles({})
           onVista('compatibles')
           setConfigurando(true)
