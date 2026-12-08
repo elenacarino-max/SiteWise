@@ -1437,8 +1437,30 @@ dialog.chatbot-sitewise[data-con-respuesta="true"] .compositor-asistente p { gri
 }
 
 .titulo-nota-evaluada { display: flex; align-items: center; gap: 7px; }
-.info-nota-evaluada { display: inline-grid; place-items: center; flex: 0 0 24px; width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 1px solid currentColor; color: var(--accent); background: transparent; font-size: .85rem; font-weight: 700; }
-.info-nota-evaluada:hover:not(:disabled) { background: var(--accent); color: white; }
+.titulo-nota-evaluada .info-nota-evaluada {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  inline-size: 24px;
+  min-block-size: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--accent);
+  background: transparent;
+}
+.info-nota-evaluada > span {
+  display: grid;
+  place-items: center;
+  inline-size: 1rem;
+  block-size: 1rem;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: .72rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.info-nota-evaluada:hover > span { background: var(--accent); color: var(--surface); }
 .resumen-actividad-evaluacion { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; color: var(--accent); }
 .resumen-actividad-evaluacion span { padding: 4px 10px; border-radius: 20px; background: var(--surface-raised); font-size: .85rem; }
 .resumen-actividad-evaluacion strong { font-size: 1.15rem; }
@@ -1479,7 +1501,7 @@ dialog.chatbot-sitewise[data-con-respuesta="true"] .compositor-asistente p { gri
 @container (inline-size >= 600px) {
   .evaluaciones-comparadas > section {
     display: grid;
-    grid-row: span 7;
+    grid-row: span 5;
     grid-template-rows: subgrid;
     row-gap: 8px;
   }
@@ -1508,21 +1530,19 @@ dialog.chatbot-sitewise[data-con-respuesta="true"] .compositor-asistente p { gri
     grid-row: 4;
   }
 
-  .evaluaciones-comparadas .evaluacion-verificaciones {
-    grid-row: 5;
-    margin-block: 0;
-  }
-
   .evaluaciones-comparadas .evaluacion-requisitos {
-    grid-row: 6;
+    grid-row: 5;
     align-self: start;
     margin-block: 0;
   }
 
-  .evaluaciones-comparadas .evaluacion-calculo {
-    grid-row: 7;
-    align-self: start;
-  }
+}
+
+.cautelas-comparar {
+  margin: 0;
+  padding-inline-start: 1.25em;
+  color: var(--text-secondary);
+  font-size: .9rem;
 }
 
 .explicacion-evaluacion summary {

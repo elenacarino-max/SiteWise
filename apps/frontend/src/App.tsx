@@ -1087,12 +1087,18 @@ function App() {
                       {comparacionApi.datos.evaluaciones.map(({ municipio: item, evaluacion }) => (
                         <section key={item.cod_ine}>
                           <h4>{item.nombre}</h4>
-                          <EvaluacionMunicipal evaluacion={evaluacion} datos={datosComparados} />
+                          <EvaluacionMunicipal evaluacion={evaluacion} datos={datosComparados} compacta />
                         </section>
                       ))}
                     </div>
-                    <p className="nota-actividad">{comparacionApi.datos.aviso_comparacion} {comparacionApi.datos.aviso_alcance}</p>
-                    <AvisoRevisionHumana />
+                    <p className="nota-actividad"><strong>Antes de decidir.</strong> {comparacionApi.datos.evaluaciones
+                      .find(({ evaluacion }) => evaluacion.verificaciones_pendientes)?.evaluacion.verificaciones_pendientes
+                      || 'Verifica las condiciones de la parcela y los accesos reales.'}</p>
+                    <details className="explicacion-evaluacion">
+                      <summary>Cómo interpretar la comparación</summary>
+                      <p className="nota-actividad">{comparacionApi.datos.aviso_comparacion} {comparacionApi.datos.aviso_alcance}</p>
+                      <AvisoRevisionHumana />
+                    </details>
                   </>
                 )}
               </section>
