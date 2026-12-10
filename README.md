@@ -1,6 +1,14 @@
-# SiteWise
+<h1 align="center">
+  <img src="docs/assets/sitewise-logo.png" alt="SiteWise" width="360">
+</h1>
 
 Plataforma de análisis municipal en España para comparar ubicaciones empresariales mediante indicadores de riesgo y atractivo, clustering e IA generativa con fuentes verificables.
+
+## Vista previa
+
+![Vista Explorar de SiteWise: mapa de municipios de España, configuración de inversión y búsqueda de ubicación](docs/assets/frontend-explorar.png)
+
+Vista «Explorar» del frontend: el mapa de municipios, la configuración de inversión por sector y actividad, y la búsqueda por provincia o municipio.
 
 ## Estado
 
@@ -9,7 +17,7 @@ El proyecto se llama **SiteWise**. En código, paquete Python, base de datos y c
 Qué hay hoy:
 
 - **API** (FastAPI, `apps/api`): municipios, fichas, perfiles, municipios cercanos y similares, evaluación por actividad, comparador, ranking y mapa. Ver [apps/api/README.md](apps/api/README.md).
-- **Frontend** (React, TypeScript y Vite, `apps/frontend`): mapa, ficha, comparador y panel del asistente. El envío de preguntas se habilitará al integrar la API del asistente. Ver [apps/frontend/README.md](apps/frontend/README.md).
+- **Frontend** (React, TypeScript y Vite, `apps/frontend`): mapa, ficha, comparador y panel del asistente, con chat de varios turnos y generación de informes en PDF. Ver [apps/frontend/README.md](apps/frontend/README.md).
 - **Datos**: la API y la demo usan la v04 candidata (43 indicadores, con riesgos naturales, 8.132 municipios); la v03 (36 indicadores) es la versión anterior. Los datos procesados no están en Git: se generan con los notebooks. Ver [docs/data/README.md](docs/data/README.md).
 - **Perfiles de municipio** (ML): 4 perfiles con K-Means, registrados en MLflow. Ver [model card](docs/methodology/model_card_clustering.md).
 - **Agente y RAG** (`src/sitewise/agent`, `src/sitewise/rag`): flujo con supervisor, ejecutable desde `scripts/run_sitewise.py`. Contrato en [docs/api/contrato-agente.md](docs/api/contrato-agente.md).
@@ -17,7 +25,7 @@ Qué hay hoy:
 
 ## Alcance inicial
 
-Una actividad de principio a fin: seleccionar actividad, consultar municipios, comparar dos o tres opciones, mostrar perfiles similares y explicar resultados con fuentes. Riesgo y atractivo se calculan por separado. Si falta un dato imprescindible, el resultado es no evaluable. La valoración municipal no garantiza la aptitud de una parcela.
+Evaluación por actividad de principio a fin (11 actividades con reglas propias): seleccionar actividad, consultar municipios, comparar dos o tres opciones, mostrar perfiles similares y explicar resultados con fuentes. Riesgo y atractivo se calculan por separado. Si falta un dato imprescindible, el resultado es no evaluable. La valoración municipal no garantiza la aptitud de una parcela.
 
 **Perfiles de municipio.** SiteWise agrupa los municipios españoles en 4 perfiles según su logística (suelo industrial, autovía y terminal de transporte de mercancías), su presión hídrica y su conectividad digital, mediante K-Means sobre tres índices de 0 a 100. Cada experimento se registra en MLflow. El código reutilizable está en `src/sitewise/ml/` (scikit-learn, con pruebas en `tests/ml/`). Los grupos son exploratorios y describen el territorio: no puntúan. Los valores estimados con municipios cercanos (agua) se muestran siempre como `aproximado`.
 
@@ -58,12 +66,13 @@ sitewise/
 │   ├── data/             # Diccionario, fuentes, licencias, reproducción y calidad
 │   ├── methodology/      # Pesos, clustering y model card
 │   ├── governance/       # Sesgos y límites
-│   └── planning/         # Reparto, hitos y acuerdos
+│   ├── planning/         # Reparto, hitos y acuerdos
+│   └── qa/               # Pruebas de extremo a extremo del MVP
 ├── .github/workflows/    # Comprobaciones automáticas
 ├── .env.example          # Variables sin secretos
 ├── .gitignore            # Exclusiones
 ├── pyproject.toml        # Metadatos y dependencias Python
-└── docker-compose.yml    # Base de datos local
+└── docker-compose.yml    # Base de datos, API y frontend
 ```
 
 La API expone la lógica de scoring; el agente consulta sus resultados. Los notebooks no sustituyen al pipeline reproducible. Cada carpeta incluye un README para conservarla en Git y explicar su finalidad.
@@ -111,7 +120,7 @@ Para la base de datos se necesita Docker Compose. Copiar .env.example a .env, co
 docker compose up -d db
 ```
 
-Este comando solo inicia PostgreSQL/PostGIS local; no inicia API ni frontend. El puerto queda restringido a localhost. No publicar .env ni credenciales. Para cargar los datos y usar la API con PostgreSQL, ver [docs/architecture/postgresql.md](docs/architecture/postgresql.md).
+Este comando solo inicia PostgreSQL/PostGIS local; no inicia API ni frontend, aunque `docker-compose.yml` también define los servicios `api` y `frontend`. El puerto queda restringido a localhost. No publicar .env ni credenciales. Para cargar los datos y usar la API con PostgreSQL, ver [docs/architecture/postgresql.md](docs/architecture/postgresql.md).
 
 ## Equipo y entregas
 
@@ -123,7 +132,7 @@ Este comando solo inicia PostgreSQL/PostGIS local; no inicia API ni frontend. El
 | Elena | Ingeniería y preparación de datos | https://github.com/elenacarino-max |
 | Helen | ML, evaluación y coordinación de calidad | https://github.com/HelenDiMo |
 
-Consultar [plan de equipo](docs/planning/plan_equipo.md) y [contrato del dataset](docs/data/contrato_dataset.md). Cierre de la primera versión: 4 de diciembre de 2026. Según la guía del plan, las defensas son entre el 9 y el 11 de diciembre.
+Consultar [plan de equipo](docs/planning/plan_equipo.md) y [contrato del dataset](docs/data/contrato_dataset.md). Cierre de la primera versión: 4 de diciembre de 2026. La defensa final del equipo es el 10 de diciembre de 2026.
 
 ## Colaboración
 
