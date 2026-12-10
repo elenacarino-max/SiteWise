@@ -1,7 +1,7 @@
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import ConfiguracionInversion from './ConfiguracionInversion'
 import { ConfiguracionApetito, DetalleApetito } from './ApetitoRiesgo'
 import { consultaApetito } from './apetito'
@@ -9,7 +9,7 @@ import type { NivelesApetito, VistaApetito } from './apetito'
 import EvaluacionMunicipal, { AvisoRevisionHumana } from './EvaluacionMunicipal'
 import { avisoReglas, estadosMinimos, preguntarAsistente, useApiSitewise, useFichaMunicipal } from './useApiSitewise'
 import type { ActividadesApi, ComparacionApi, EvaluacionApi, MapaActividadApi, RespuestaAsistente } from './useApiSitewise'
-import { adaptarFicha, formatearIndicador, useIndicadores } from './useIndicadores'
+import { adaptarFicha, formatearIndicador, nombreIndicadorCnih, useIndicadores } from './useIndicadores'
 import type { DatosIndicadores } from './useIndicadores'
 import gruposIndicadores from './gruposIndicadores.json'
 import { capasMapa, notaDeMapa, tonosMapa } from './capasMapa'
@@ -31,6 +31,9 @@ type MensajeAsistente = {
 const idMensaje = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`
 
 const iconos = {
+  descargar: <path d="M12 3v12m-5-5 5 5 5-5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" />,
+  volver: <path d="M19 12H5m7-7-7 7 7 7" />,
+  confirmado: <path d="m5 12 4 4L19 6" />,
   ranking: <path d="M4 20h16M7 16v-4m5 4V8m5 8V4" />,
   desplegar: <path d="m6 9 6 6 6-6" />,
   inversion: <><path d="M4 6h16M4 12h16M4 18h16" /><path d="M8 4v4m8 2v4m-6 2v4" /></>,
@@ -55,6 +58,55 @@ const indicadoresResumen = [
   ['dist_recta_eje_autovia_km', 'Distancia en línea recta al eje de autovía'],
   ['dist_recta_ttm_km', 'Distancia en línea recta a terminal de mercancías'],
 ]
+
+const dimensionesPerfil = [
+  { titulo: 'Logística', icono: '🚚' },
+  { titulo: 'Presión hídrica', icono: '💧' },
+  { titulo: 'Conectividad', icono: '📶' },
+] as const
+
+// Etiquetas del catálogo de perfiles v02, en el orden de dimensionesPerfil.
+const resumenPerfilesV02: Record<number, readonly [string, string, string]> = {
+  0: ['Buen acceso logístico', 'Moderada', 'Buena cobertura de fibra y 5G'],
+  1: ['Acceso medio-bueno', 'La más alta entre los grupos', 'Cobertura digital alta'],
+  2: ['Autovías y terminales más alejadas', 'Inferior al grupo de mayor presión', 'Menos hogares con cobertura de fibra y 5G'],
+  3: ['Autovías y terminales más alejadas', 'Inferior al grupo de mayor presión', 'Buena cobertura de fibra y 5G'],
+}
+
+const titulosPerfilesV02: Partial<Record<number, string>> = {
+  0: 'Buen acceso logístico y buena cobertura digital',
+  2: 'Accesos logísticos más alejados y cobertura digital más limitada',
+  3: 'Accesos logísticos más alejados y buena cobertura digital',
+}
+
+function ResumenPerfilTerritorial({ perfil }: { perfil: { cluster: number; version_modelo?: string | null; nombre: string; descripcion: string | null } }) {
+  const resumen = perfil.version_modelo === 'v02' ? resumenPerfilesV02[perfil.cluster] : undefined
+  const nombre = (resumen && titulosPerfilesV02[perfil.cluster]) ?? perfil.nombre
+  return (
+    <>
+      <p className="perfil-territorial-nombre"><strong>{nombre}</strong></p>
+      {resumen && (
+        <>
+          <dl className="perfil-territorial-dimensiones">
+            {dimensionesPerfil.map(({ titulo, icono }, indice) => (
+              <div key={titulo}>
+                <dt><span aria-hidden="true">{icono}</span> {titulo}</dt>
+                <dd>{resumen[indice]}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="nota-actividad">Estas características describen al grupo al que pertenece el municipio.</p>
+        </>
+      )}
+      {perfil.descripcion && (
+        <details className="perfil-territorial-explicacion">
+          <summary>Cómo se define este perfil</summary>
+          <p className="nota-actividad">{perfil.descripcion}</p>
+        </details>
+      )}
+    </>
+  )
+}
 
 const diferencias: Record<string, { sentido: number; texto: string }> = {
   dist_recta_eje_autovia_km: { sentido: -1, texto: 'Más cerca de autovía' },
@@ -160,16 +212,78 @@ function IlustracionInicio({ tipo }: { tipo: 'ficha' | 'comparar' | 'ranking' })
   )
 }
 
-function PantallaSinMunicipios({ icono, titulo, descripcion, accion, onBuscar }: {
+function BuscadorMunicipalDirecto({ municipios, disponible, error, modo, onElegir, onComparar }: {
+  municipios: Municipio[]
+  disponible: boolean
+  error: boolean
+  modo: 'detalle' | 'comparar'
+  onElegir: (item: Municipio) => void
+  onComparar?: (item: Municipio) => void
+}) {
+  const id = useId()
+  const campo = useRef<HTMLInputElement>(null)
+  const [busqueda, setBusqueda] = useState('')
+  const consulta = nombreParaBusqueda(busqueda)
+  const coincidencias = useMemo(() => {
+    if (consulta.length < 2) return []
+    return municipios.map((item) => ({ item, nombre: nombreParaBusqueda(item.nombre) }))
+      .filter(({ nombre }) => nombre.includes(consulta))
+      .sort((a, b) => Number(b.nombre === consulta) - Number(a.nombre === consulta)
+        || Number(b.nombre.startsWith(consulta)) - Number(a.nombre.startsWith(consulta))
+        || a.nombre.localeCompare(b.nombre, 'es'))
+      .slice(0, 8)
+      .map(({ item }) => item)
+  }, [consulta, municipios])
+
+  function elegir(item: Municipio) {
+    setBusqueda('')
+    if (modo === 'comparar') campo.current?.focus()
+    onElegir(item)
+  }
+
+  return (
+    <search className="buscador-municipal-directo" aria-labelledby={id + '-etiqueta'}>
+      <label id={id + '-etiqueta'} htmlFor={id}>{modo === 'comparar' ? 'Buscar municipio para comparar' : 'Buscar municipio'}</label>
+      <div className="campo-busqueda">
+        <Icono nombre="buscar" />
+        <input ref={campo} id={id} name="municipio" type="search" value={busqueda}
+          onChange={(event) => setBusqueda(event.target.value)} placeholder="Escribe el nombre del municipio…"
+          autoCorrect="off" autoCapitalize="none" spellCheck={false} autoComplete="off" />
+      </div>
+      <div role="status" className="nota-actividad">
+        {error ? 'No se pudo cargar el catálogo de municipios.' : !disponible ? 'Cargando municipios…' :
+          consulta.length === 1 ? 'Escribe al menos dos letras.' : consulta.length >= 2 && !coincidencias.length ? 'No hay coincidencias disponibles.' : ''}
+      </div>
+      {coincidencias.length > 0 && (
+        <ul className="resultados" aria-label="Municipios encontrados">
+          {coincidencias.map((item) => (
+            <li key={item.cod_ine}>
+              <button type="button" onClick={() => elegir(item)}>
+                <strong>{item.nombre}</strong><span>{item.provincia}</span>
+              </button>
+              {onComparar && <button className="busqueda-accion-comparar" type="button"
+                aria-label={`Añadir a comparar: ${item.nombre}`} onClick={() => {
+                  setBusqueda('')
+                  campo.current?.focus()
+                  onComparar(item)
+                }}>+ Comparar</button>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </search>
+  )
+}
+
+function PantallaSinMunicipios({ icono, titulo, descripcion, children }: {
   icono: 'ficha' | 'comparar' | 'ranking'
   titulo: string
   descripcion: string
-  accion?: string
-  onBuscar?: () => void
+  children?: ReactNode
 }) {
   const contenidos = {
     ficha: ['Perfil territorial e indicadores', 'Evaluación según la actividad', 'Fuentes y periodo de cada dato'],
-    comparar: ['Hasta tres municipios', 'Riesgo y atractivo lado a lado', 'Indicadores e informe comparativo'],
+    comparar: ['Hasta tres municipios', 'Riesgo y atractivo por actividad', 'Indicadores e informe comparativo'],
     ranking: ['Ordena por atractivo o riesgo', 'Aplica tu tolerancia', 'Selecciona municipios para comparar'],
   }
   return (
@@ -179,9 +293,7 @@ function PantallaSinMunicipios({ icono, titulo, descripcion, accion, onBuscar }:
         <h2 id="titulo-estado-vacio">{titulo}</h2>
         <p>{descripcion}</p>
         <ul>{contenidos[icono].map((texto) => <li key={texto}>{texto}</li>)}</ul>
-        {accion && onBuscar && <button className="boton-principal" type="button" onClick={onBuscar}>
-          <Icono nombre="buscar" />{accion}
-        </button>}
+        {children}
       </div>
       <IlustracionInicio tipo={icono} />
     </section>
@@ -409,11 +521,6 @@ function App() {
     if (desdeBusqueda) requestAnimationFrame(() => resumen.current?.focus())
   }
 
-  function abrirBuscador() {
-    cambiarSeccion('Explorar')
-    requestAnimationFrame(() => campoBusqueda.current?.focus())
-  }
-
   function seleccionar(item: Municipio) {
     setMunicipio(item)
     setSeccion('Detalle')
@@ -437,7 +544,7 @@ function App() {
     setVistaApetito('compatibles')
   }
 
-  function selectorActividad(id: string) {
+  function selectorActividad(id: string, compacta = false) {
     return (
       <ConfiguracionInversion id={id} actividades={actividadesApi.datos?.actividades ?? []}
         sector={sector} actividad={actividadSeleccionada} estado={actividadesApi.estado}
@@ -446,7 +553,7 @@ function App() {
           cambiarActividad('')
         }}
         onCambiarActividad={cambiarActividad}
-        aviso={actividadesApi.datos?.aviso} />
+        aviso={actividadesApi.datos?.aviso} compacta={compacta} />
     )
   }
 
@@ -491,8 +598,7 @@ function App() {
                 niveles={nivelesApetito} vista={vistaApetito} onNiveles={setNivelesApetito} onVista={setVistaApetito} />
             ) : (
               <div className="tolerancia-ubicacion tolerancia-opcional">
-                <button type="button" disabled aria-describedby="ayuda-tolerancia-explorar">Configurar tolerancia</button>
-                <span id="ayuda-tolerancia-explorar" className="nota-actividad">Elige una actividad con evaluación.</span>
+                <button type="button" disabled>Configurar tolerancia al riesgo</button>
               </div>
             )}
           </section>
@@ -503,12 +609,13 @@ function App() {
               <div className="explorar-mapa">
                 <div className="controles-mapa">
                   <div className="selector-capa">
-                    <label htmlFor="capa-mapa"><Icono nombre="capas" /> Capa del mapa</label>
-                    <select id="capa-mapa" value={capaId} onChange={(evento) => setCapaId(evento.target.value)}>
+                    <label htmlFor="capa-mapa"><Icono nombre="capas" /> ¿Qué quieres visualizar?</label>
+                    <select id="capa-mapa" aria-describedby="ayuda-capa-mapa" value={capaId} onChange={(evento) => setCapaId(evento.target.value)}>
                       {capasMapa.map((capa) => <option key={capa.id} value={capa.id}>{capa.nombre}</option>)}
                     </select>
                     <button className="boton-restablecer-mapa" type="button" onClick={restablecerMapa}><Icono nombre="restablecer" /> Restablecer mapa</button>
                   </div>
+                  <p id="ayuda-capa-mapa" className="ayuda-capa-mapa" role="status">{capaMapa.descripcion}</p>
                   {capaMapa.tramos && (
                     <div className="leyenda-mapa" aria-live="polite">
                       {(capaMapa.dimension ? mapaActividadApi.datos : tablaIndicadores) ? (
@@ -525,9 +632,27 @@ function App() {
                             ? 'No se pudo cargar esta capa.' : 'Cargando datos de la capa…'}</p>
                       )}
                       {capaMapa.dimension && mapaActividadApi.datos && (
-                        <p>Escala relativa de 0 a 100. {avisoReglas(mapaActividadApi.datos.tipo_aprobacion, mapaActividadApi.datos.reglas_provisionales)}</p>
+                        <>
+                          <p className="criterios-capa-mapa">
+                            <strong>{capaMapa.dimension === 'riesgo' ? 'Riesgo relativo' : 'Atractivo relativo'}:</strong>{' '}
+                            {capaMapa.dimension === 'riesgo'
+                              ? 'Una nota más alta indica mayor riesgo.'
+                              : 'Una nota más alta indica mayor atractivo para la actividad.'}
+                            {Boolean(mapaActividadApi.datos.criterios?.[capaMapa.dimension]?.length) && (
+                              <> <strong>Indicadores:</strong> {mapaActividadApi.datos.criterios?.[capaMapa.dimension]
+                                ?.map((etiqueta) => /\bCNIH\b|^eventos_cnih_2000_2023_n$/i.test(etiqueta) ? nombreIndicadorCnih : etiqueta)
+                                .join(' · ')}.</>
+                            )}
+                          </p>
+                          <p>Escala relativa de 0 a 100. {avisoReglas(mapaActividadApi.datos.tipo_aprobacion, mapaActividadApi.datos.reglas_provisionales)}</p>
+                        </>
                       )}
-                      {capaMapa.dimension && mapaActividadApi.datos && <p>{mapaActividadApi.datos.aviso_alcance}</p>}
+                      {capaMapa.dimension && mapaActividadApi.datos && (
+                        <details className="explicacion-evaluacion">
+                          <summary>Cómo interpretar esta capa</summary>
+                          <p>{mapaActividadApi.datos.aviso_alcance}</p>
+                        </details>
+                      )}
                     </div>
                   )}
                 </div>
@@ -539,7 +664,7 @@ function App() {
 
               <div className="explorar-lateral">
                 {actividad && (
-                  <CandidatosActividad resultado={candidatosApi} filtrado={Boolean(consultaRiesgo)}
+                  <CandidatosActividad resultado={candidatosApi} consultaRiesgo={consultaRiesgo}
                     codigoSeleccionado={municipio?.cod_ine} onUbicar={previsualizar}
                     onVerFicha={seleccionar} onComparar={agregar} estaGuardado={estaGuardado}
                     comparacionLlena={comparados.length >= 3} />
@@ -661,20 +786,31 @@ function App() {
                     </div>
                   </div>
                   <div className="acciones-ficha">
-                    <button type="button" onClick={() => cambiarSeccion('Explorar')}>Volver a Explorar</button>
+                    <button className="accion-volver-ficha" type="button" onClick={() => cambiarSeccion('Explorar')}>
+                      <Icono nombre="volver" /> Volver a Explorar
+                    </button>
                     {comparados.length > 0 && (
-                      <button type="button" onClick={() => cambiarSeccion('Comparar')}>
-                        Ver comparación ({comparados.length}/3)
+                      <button className={estaGuardado(municipio) || comparados.length >= 3 ? 'boton-principal' : 'accion-ver-comparacion'}
+                        type="button" onClick={() => cambiarSeccion('Comparar')}>
+                        <Icono nombre="comparar" /> Ver comparación
+                        <span className="contador-comparacion-ficha">{comparados.length}/3</span>
                       </button>
                     )}
-                    <button className="boton-principal" type="button"
-                      aria-disabled={estaGuardado(municipio) || comparados.length >= 3}
-                      aria-describedby="limite-comparacion" onClick={() => agregar(municipio)}>
-                      <Icono nombre="comparar" />
-                      {estaGuardado(municipio) ? 'Ya está en la comparación' : 'Añadir a comparar'}
-                    </button>
+                    {estaGuardado(municipio) ? (
+                      <span className="estado-comparacion-ficha"><Icono nombre="confirmado" /> Ya está en la comparación</span>
+                    ) : (
+                      <button className="boton-principal" type="button" aria-disabled={comparados.length >= 3}
+                        aria-describedby="limite-comparacion" onClick={() => agregar(municipio)}>
+                        <Icono nombre="comparar" /> Añadir a comparar
+                      </button>
+                    )}
                   </div>
                 </div>
+                <details className="busqueda-desplegable-ficha">
+                  <summary>Buscar otro municipio</summary>
+                  <BuscadorMunicipalDirecto municipios={municipios} disponible={Boolean(datos)} error={Boolean(error)}
+                    modo="detalle" onElegir={seleccionar} onComparar={comparados.length < 3 ? agregar : undefined} />
+                </details>
                 <p id="limite-comparacion" className={comparados.length >= 3 && !estaGuardado(municipio) ? 'nota-pequena' : 'solo-lectura'}>
                   Puedes guardar hasta tres municipios. Para cambiar uno, quítalo en Comparar.
                 </p>
@@ -689,17 +825,16 @@ function App() {
                 {fichaApi.datos && (
                   <section className="panel-actividad" aria-labelledby="titulo-perfil-territorial">
                     <h3 id="titulo-perfil-territorial">Perfil territorial</h3>
-                    <p><strong>{fichaApi.datos.perfil?.nombre ?? 'Sin perfil disponible'}</strong></p>
-                    {fichaApi.datos.perfil?.descripcion && <p className="nota-actividad">{fichaApi.datos.perfil.descripcion}</p>}
+                    {fichaApi.datos.perfil ? <ResumenPerfilTerritorial perfil={fichaApi.datos.perfil} /> : <p>Sin perfil disponible</p>}
                     {fichaApi.datos.perfil && (
-                      <section aria-labelledby="titulo-municipios-parecidos">
-                        <h4 id="titulo-municipios-parecidos">Municipios parecidos</h4>
-                        <p className="nota-actividad">Comparten perfil territorial. Las distancias son en línea recta.</p>
+                      <section className="seccion-municipios-similares" aria-labelledby="titulo-municipios-parecidos">
+                        <h4 id="titulo-municipios-parecidos"><Icono nombre="pin" /> Municipios parecidos</h4>
+                        <p className="nota-actividad">Comparten el mismo perfil territorial y se muestran por proximidad en línea recta.</p>
                         {similaresApi.estado === 'cargando' && <p role="status">Buscando municipios parecidos…</p>}
                         {similaresApi.estado === 'error' && <p role="status">No se pudieron cargar los municipios parecidos.</p>}
                         {similaresApi.datos?.similares.length === 0 && <p>No se encontraron otros municipios con este perfil.</p>}
                         {similaresApi.datos && similaresApi.datos.similares.length > 0 && (
-                          <ul className="municipios-comparados" role="list">
+                          <ul className="municipios-similares" role="list">
                             {similaresApi.datos.similares.map((item) => {
                               const guardado = estaGuardado(item)
                               const listaLlena = comparados.length >= 3
@@ -707,15 +842,15 @@ function App() {
                                 ? 'Comparación completa'
                                 : 'Añadir a comparar'
                               return (
-                                <li key={item.cod_ine}>
-                                  <div>
-                                    <strong>{item.nombre}</strong>
-                                    <span>{item.provincia}{item.distancia_km !== null &&
-                                      ` · ${item.distancia_km.toLocaleString('es-ES', { maximumFractionDigits: 1 })} km`}</span>
+                                <li key={item.cod_ine} className="tarjeta-municipio-similar" data-guardado={guardado}>
+                                  <div className="distancia-municipio-similar">
+                                    <Icono nombre="pin" /> <strong>{item.distancia_km === null ? 'Sin distancia' : `${item.distancia_km.toLocaleString('es-ES', { maximumFractionDigits: 1 })} km`}</strong>
                                   </div>
+                                  <strong className="nombre-municipio-similar">{item.nombre}</strong>
+                                  <span className="provincia-municipio-similar">{item.provincia}</span>
                                   <button type="button" disabled={guardado || listaLlena}
                                     onClick={() => agregar(item)} aria-label={`${accion}: ${item.nombre}`}>
-                                    {accion}
+                                    <Icono nombre="comparar" /> {accion}
                                   </button>
                                 </li>
                               )
@@ -736,14 +871,14 @@ function App() {
                     ))}
                   </dl>
                 )}
-                <section className="panel-actividad" aria-labelledby="titulo-evaluacion">
+                <section className="panel-actividad evaluacion-detalle" aria-labelledby="titulo-evaluacion">
                   <h3 id="titulo-evaluacion">Evaluación por actividad</h3>
-                  {selectorActividad('actividad-detalle')}
+                  {selectorActividad('actividad-detalle', true)}
                   {actividad && (
                     <div className="acciones-informe-pdf">
                       <button
                         type="button"
-                        className="boton-secundario"
+                        className="boton-principal"
                         disabled={generandoPdf}
                         onClick={async () => {
                           if (!municipio || !actividad || generandoPdf) return
@@ -794,7 +929,6 @@ function App() {
                   {evaluacionApi.estado === 'error' && <p role="alert">No se pudo obtener la evaluación de este municipio.</p>}
                   {evaluacionApi.datos && (
                     <>
-                      <p className="aviso-reglas">{avisoReglas(evaluacionApi.datos.evaluacion.tipo_aprobacion, evaluacionApi.datos.evaluacion.reglas_provisionales)}</p>
                       <EvaluacionMunicipal evaluacion={evaluacionApi.datos.evaluacion} datos={datosFicha} />
                       <p className="nota-actividad">{evaluacionApi.datos.aviso_alcance}</p>
                       <AvisoRevisionHumana />
@@ -846,15 +980,19 @@ function App() {
               </article>
             ) : (
               <PantallaSinMunicipios icono="ficha" titulo="Consulta una ficha municipal"
-                descripcion="Selecciona un municipio para ver sus indicadores, las fuentes y el periodo de cada dato."
-                accion="Buscar municipio" onBuscar={abrirBuscador} />
+                descripcion="Selecciona un municipio para ver sus indicadores, las fuentes y el periodo de cada dato.">
+                <BuscadorMunicipalDirecto municipios={municipios} disponible={Boolean(datos)} error={Boolean(error)}
+                  modo="detalle" onElegir={seleccionar} />
+              </PantallaSinMunicipios>
             )
           )}
 
           {seccion === 'Comparar' && (comparados.length === 0 ? (
             <PantallaSinMunicipios icono="comparar" titulo="Compara municipios"
-              descripcion="Añade hasta tres municipios desde Explorar o desde su ficha para ver sus indicadores lado a lado."
-              accion="Buscar primer municipio" onBuscar={abrirBuscador} />
+              descripcion="Busca hasta tres municipios para comparar sus indicadores en una misma tabla.">
+              <BuscadorMunicipalDirecto municipios={municipios} disponible={Boolean(datos)} error={Boolean(error)}
+                modo="comparar" onElegir={(item) => { agregar(item); contenido.current?.focus() }} />
+            </PantallaSinMunicipios>
           ) : (
             <section className="informe-comparacion" aria-labelledby="titulo-comparar">
               <div className="cabecera-informe">
@@ -866,7 +1004,7 @@ function App() {
                   {comparados.length >= 2 && actividad && (
                     <button
                       type="button"
-                      className="boton-secundario"
+                      className="boton-principal boton-descargar-comparativa"
                       disabled={generandoPdf}
                       onClick={async () => {
                         if (comparados.length < 2 || !actividad || generandoPdf) return
@@ -909,17 +1047,19 @@ function App() {
                         }
                       }}
                     >
-                      {generandoPdf ? 'Generando comparativa PDF…' : 'Generar informe comparativo PDF'}
-                    </button>
-                  )}
-                  {comparados.length < 3 && (
-                    <button type="button" className="boton-principal" onClick={() => cambiarSeccion('Explorar')}>
-                      Añadir otro municipio
+                      <Icono nombre="descargar" />
+                      {generandoPdf ? 'Preparando PDF…' : 'Descargar PDF'}
                     </button>
                   )}
                 </div>
                 {errorPdf && <p role="alert">{errorPdf}</p>}
               </div>
+
+              {comparados.length < 3 && (
+                <BuscadorMunicipalDirecto municipios={municipios.filter((item) => !estaGuardado(item))}
+                  disponible={Boolean(datos)} error={Boolean(error)} modo="comparar"
+                  onElegir={(item) => { agregar(item); if (comparados.length === 2) contenido.current?.focus() }} />
+              )}
 
               {respaldoComparado && (
                 <p role="status" className="nota-pequena">
@@ -930,10 +1070,13 @@ function App() {
               <ul className="municipios-comparados seleccion-comparacion" aria-label="Municipios seleccionados">
                 {comparados.map((item) => (
                   <li key={item.cod_ine}>
-                    <div><strong>{item.nombre}</strong><span>{item.provincia}</span></div>
+                    <div className="identidad-tarjeta-comparar">
+                      <span className="marca-municipio"><Icono nombre="pin" /></span>
+                      <div><strong>{item.nombre}</strong><span>{item.provincia}</span></div>
+                    </div>
                     <div className="acciones-municipio">
-                      <button type="button" onClick={() => seleccionar(item)} aria-label={'Ver ficha de ' + item.nombre}>Ver ficha</button>
-                      <button type="button" onClick={() => quitar(item)} aria-label={'Quitar ' + item.nombre + ' de la comparación'}>Quitar</button>
+                      <button className="accion-ficha-comparar" type="button" onClick={() => seleccionar(item)} aria-label={'Ver ficha de ' + item.nombre}><Icono nombre="ficha" /> Ver ficha</button>
+                      <button className="accion-quitar-comparar" type="button" onClick={() => quitar(item)} aria-label={'Quitar ' + item.nombre + ' de la comparación'}><span aria-hidden="true">×</span> Quitar</button>
                     </div>
                   </li>
                 ))}
@@ -951,12 +1094,18 @@ function App() {
                       {comparacionApi.datos.evaluaciones.map(({ municipio: item, evaluacion }) => (
                         <section key={item.cod_ine}>
                           <h4>{item.nombre}</h4>
-                          <EvaluacionMunicipal evaluacion={evaluacion} datos={datosComparados} />
+                          <EvaluacionMunicipal evaluacion={evaluacion} datos={datosComparados} compacta />
                         </section>
                       ))}
                     </div>
-                    <p className="nota-actividad">{comparacionApi.datos.aviso_comparacion} {comparacionApi.datos.aviso_alcance}</p>
-                    <AvisoRevisionHumana />
+                    <p className="nota-actividad"><strong>Antes de decidir.</strong> {comparacionApi.datos.evaluaciones
+                      .find(({ evaluacion }) => evaluacion.verificaciones_pendientes)?.evaluacion.verificaciones_pendientes
+                      || 'Verifica las condiciones de la parcela y los accesos reales.'}</p>
+                    <details className="explicacion-evaluacion">
+                      <summary>Cómo interpretar la comparación</summary>
+                      <p className="nota-actividad">{comparacionApi.datos.aviso_comparacion} {comparacionApi.datos.aviso_alcance}</p>
+                      <AvisoRevisionHumana />
+                    </details>
                   </>
                 )}
               </section>

@@ -5,7 +5,7 @@ export type TipoAprobacion = 'firmadas_piloto' | 'aprobadas_internamente' | 'pen
 export type Actividad = { actividad: string; estado_reglas: string; version_reglas: string; tipo_aprobacion?: TipoAprobacion | null }
 
 export function avisoReglas(tipo?: TipoAprobacion | null, provisionales = false) {
-  if (tipo === 'firmadas_piloto') return 'Reglas firmadas del piloto.'
+  if (tipo === 'firmadas_piloto') return 'Evaluación orientativa con criterios específicos para esta actividad.'
   if (tipo === 'aprobadas_internamente') return 'Criterios preliminares aprobados por el equipo. Calibración sectorial externa pendiente.'
   if (provisionales || tipo === 'pendientes') return 'Evaluación orientativa con reglas pendientes de aprobación.'
   return ''
@@ -14,7 +14,7 @@ export type ActividadesApi = { actividades: Actividad[]; aviso: string }
 
 export type FichaMunicipalApi = {
   municipio: { cod_ine: string }
-  perfil?: { nombre: string; descripcion: string | null } | null
+  perfil?: { cluster: number; version_modelo?: string | null; nombre: string; descripcion: string | null } | null
   indicadores: {
     id_indicador: string
     nombre: string | null
@@ -47,6 +47,8 @@ export type Nota = {
   componentes: {
     id_indicador: string
     peso: number
+    sentido: string
+    valor?: number | null
     percentil: number | null
     usado: boolean
     aproximado: boolean
@@ -96,6 +98,7 @@ export type FilaMapaApi = {
 
 export type MapaActividadApi = {
   filas: FilaMapaApi[]
+  criterios?: { riesgo?: string[]; atractivo?: string[] }
   resumen_apetito?: Record<string, number> | null
   reglas_provisionales: boolean
   tipo_aprobacion?: TipoAprobacion | null

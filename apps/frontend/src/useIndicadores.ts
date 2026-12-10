@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { FichaMunicipalApi } from './useApiSitewise'
 
+export const nombreIndicadorCnih = 'Inundaciones con daños registrados (2000–2023)'
+
 type Valor = {
   valor: number
   estado: 'real' | 'aproximado'
@@ -21,9 +23,9 @@ export function adaptarFicha({ municipio, indicadores }: FichaMunicipalApi): Dat
   for (const dato of indicadores) {
     const id = dato.id_indicador
     definiciones[id] = {
-      nombre: dato.nombre ?? id.replaceAll('_', ' '),
+      nombre: id === 'eventos_cnih_2000_2023_n' ? nombreIndicadorCnih : dato.nombre ?? id.replaceAll('_', ' '),
       unidad: dato.unidad ?? '',
-      fuente: dato.fuente ?? dato.fuente_id ?? 'Fuente no disponible',
+      fuente: id === 'eventos_cnih_2000_2023_n' ? 'Catálogo Nacional de Inundaciones Históricas (CNIH)' : dato.fuente ?? dato.fuente_id ?? 'Fuente no disponible',
       url: dato.url_fuente ?? '',
       fecha_dato: dato.fecha_dato ?? '',
     }

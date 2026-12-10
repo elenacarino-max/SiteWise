@@ -35,7 +35,7 @@ const limitesSinEvaluacion: Record<string, string> = {
 }
 
 export default function ConfiguracionInversion({ id, actividades, sector, actividad, onCambiarSector,
-  onCambiarActividad, estado, aviso }: {
+  onCambiarActividad, estado, aviso, compacta = false }: {
   id: string
   actividades: Actividad[]
   sector: string
@@ -44,6 +44,7 @@ export default function ConfiguracionInversion({ id, actividades, sector, activi
   onCambiarActividad: (actividad: string) => void
   estado: 'inactivo' | 'cargando' | 'listo' | 'error'
   aviso?: string
+  compacta?: boolean
 }) {
   const codigosCatalogo = new Set(Object.values(catalogo).flatMap(Object.keys))
   const otras = actividades.filter(({ actividad: codigo }) => !codigosCatalogo.has(codigo))
@@ -55,8 +56,7 @@ export default function ConfiguracionInversion({ id, actividades, sector, activi
   const reglasSeleccionadas = evaluables.get(actividad)
   const avisoAprobacion = avisoReglas(reglasSeleccionadas?.tipo_aprobacion, reglasSeleccionadas?.estado_reglas === 'provisionales')
 
-  return (
-    <div className="selector-actividad">
+  const campos = (
       <div className="campos-inversion">
         <div>
           <label htmlFor={id + '-sector'}>Sector</label>
@@ -78,6 +78,14 @@ export default function ConfiguracionInversion({ id, actividades, sector, activi
           </select>
         </div>
       </div>
+  )
+
+  return (
+    <div className="selector-actividad">
+      {compacta && sector && actividad ? <>
+        <div className="resumen-actividad-evaluacion"><span>{sector}</span><strong>{catalogo[sector]?.[actividad] ?? actividad.replaceAll('_', ' ')}</strong></div>
+        <details className="cambiar-actividad-evaluacion"><summary>Cambiar actividad</summary>{campos}</details>
+      </> : campos}
       <p id={id + '-estado'} role="status">
         {estado === 'cargando' ? 'Comprobando las actividades evaluables…' :
           estado === 'error' ? 'No se pudo conectar con la API de evaluación. Los datos municipales siguen disponibles.' :
